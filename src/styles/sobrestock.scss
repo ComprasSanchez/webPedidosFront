@@ -1,0 +1,110 @@
+.sbs {
+    padding: 1.5rem 2rem;
+    font-family: 'Roboto', sans-serif;
+    max-width: 1400px;
+    margin: 0 auto;
+
+    &_cab { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap; }
+    &_titulo { font-size: 1.6rem; font-weight: 600; margin: 0; color: #1f1f1f; }
+
+    &_tabs {
+        display: flex; gap: .25rem; border-bottom: 2px solid #e0e0e0; margin-bottom: 1rem;
+        button {
+            background: none; border: none; padding: .6rem 1rem; cursor: pointer; font-size: .95rem; color: #555;
+            border-bottom: 3px solid transparent; margin-bottom: -2px;
+            &.on { color: #007f96; border-bottom-color: #007f96; font-weight: 600; }
+        }
+    }
+
+    &_filtros {
+        display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap; margin-bottom: 1rem;
+        label { display: flex; flex-direction: column; font-size: .8rem; color: #555; gap: .25rem; }
+        input, select { padding: .45rem .6rem; border: 1px solid #d0d0d0; border-radius: 6px; font-size: .9rem; }
+    }
+
+    &_btn {
+        background: #007f96; color: #fff; border: none; border-radius: 6px; padding: .5rem 1rem; cursor: pointer; font-size: .9rem;
+        &:disabled { opacity: .5; cursor: not-allowed; }
+        &--sec { background: #fff; color: #007f96; border: 1px solid #007f96; margin-left: .4rem; }
+    }
+
+    &_msg { padding: 1rem; background: #f5f7f8; border-radius: 8px; color: #444; margin-bottom: 1rem;
+        &--err { background: #fdecea; color: #b71c1c; } }
+
+    &_kpis {
+        display: flex; gap: 1rem; flex-wrap: wrap; align-items: stretch; margin-bottom: 1rem;
+        > div:not(.sbs_kpis_nota) { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: .75rem 1.25rem; min-width: 160px;
+            span { display: block; font-size: .75rem; color: #6b7280; text-transform: uppercase; letter-spacing: .03em; }
+            b { font-size: 1.4rem; color: #1f2937; } }
+        &_nota { align-self: center; color: #6b7280; font-size: .8rem; }
+    }
+
+    &_tabla_wrap { overflow-x: auto; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; }
+
+    &_tabla {
+        width: 100%; border-collapse: collapse; font-size: .85rem;
+        th { text-align: left; padding: .6rem .75rem; background: #f9fafb; color: #374151; font-weight: 600; border-bottom: 1px solid #e5e7eb; white-space: nowrap; }
+        td { padding: .5rem .75rem; border-bottom: 1px solid #f0f0f0; }
+        .n { text-align: right; }
+        tr.off td { opacity: .45; }
+        tr.clic { cursor: pointer; &:hover { background: #fafafa; } }
+        tr.detalle td { background: #fafafa; }
+        td.acc { text-align: right; white-space: nowrap; }
+        td.vacio { text-align: center; color: #888; padding: 2rem; }
+        td.dif { color: #b71c1c; font-weight: 600; }   // recibido menos de lo enviado
+        input[type=number] { width: 80px; padding: .3rem; border: 1px solid #d0d0d0; border-radius: 6px; text-align: right; }
+        &--int { margin: .25rem 0; }
+    }
+
+    &_nota_rec { margin: .35rem 0 .25rem; font-size: .82rem; color: #6b7280; }
+
+    &_tag { margin-left: .5rem; background: #fff3e0; color: #9a3412; border-radius: 10px; padding: .1rem .5rem; font-size: .7rem; }
+
+    &_estado { padding: .15rem .6rem; border-radius: 10px; font-size: .75rem; font-weight: 600;
+        &--solicitado { background: #e6f4f7; color: #007f96; }
+        &--enviado { background: #fff3e0; color: #9a3412; }
+        &--recibido { background: #e8f5e9; color: #15803d; }
+        &--cancelado { background: #f3f4f6; color: #6b7280; } }
+
+    &_barra {
+        position: sticky; bottom: 0; display: flex; justify-content: space-between; align-items: center;
+        background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: .75rem 1.25rem; margin-top: 1rem;
+        box-shadow: 0 -2px 8px rgba(0, 0, 0, .05); font-weight: 500;
+    }
+
+    // ── Productos elegidos (chips) ──────────────────────────────────────────
+    &_chips { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; }
+    &_chip {
+        display: inline-flex; align-items: center; gap: .4rem; background: #fff; border: 1px solid #e5e7eb; border-radius: 999px;
+        padding: .2rem .35rem .2rem .75rem; font-size: .8rem; color: #333;
+        button { border: none; background: #f3f4f6; border-radius: 50%; width: 20px; height: 20px; line-height: 1; cursor: pointer; color: #6b7280;
+            &:hover { background: #fdecea; color: #b71c1c; } }
+    }
+
+    // ── Selector múltiple de laboratorios ───────────────────────────────────
+    &_filtros_lab { display: flex; flex-direction: column; font-size: .8rem; color: #555; gap: .25rem; }
+
+    &_multi {
+        position: relative;
+        &_btn { padding: .45rem .6rem; border: 1px solid #d0d0d0; border-radius: 6px; background: #fff; font-size: .9rem; cursor: pointer; min-width: 190px; text-align: left; }
+        &_fondo { position: fixed; inset: 0; z-index: 20; }
+        &_panel {
+            position: absolute; top: calc(100% + 4px); left: 0; z-index: 21; width: 320px; background: #fff;
+            border: 1px solid #e5e7eb; border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); padding: .6rem;
+            input[type=text] { width: 100%; box-sizing: border-box; margin-bottom: .4rem; }
+            ul { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+            // Anula las reglas de ".sbs_filtros label/input" (columna, padding, borde) que se heredaban dentro del panel
+            li { padding: 0; font-size: .85rem; text-align: left; &.vacio { color: #888; padding: .4rem; }
+                label { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: .55rem; width: 100%;
+                    padding: .35rem .4rem; border-radius: 6px; font-size: .85rem; color: #333; text-align: left; cursor: pointer;
+                    &:hover { background: #f3f7f8; } }
+                input[type=checkbox] { flex: none; width: 16px; height: 16px; padding: 0; margin: 0; border: none; accent-color: #007f96; } }
+        }
+        &_btn:disabled { opacity: .6; cursor: wait; }
+        &_panel--ancho { width: 420px; }
+        &_hint { font-size: .8rem; color: #6b7280; }
+        &_txt { flex: 1; small { color: #6b7280; } }
+        &_acc { display: flex; justify-content: space-between; margin-bottom: .3rem;
+            button { background: none; border: none; color: #007f96; font-size: .8rem; cursor: pointer; padding: 0; } }
+    }
+}

@@ -1,0 +1,66 @@
+// Pop up de novedad: Sobrestock (prefijo .nov)
+.nov {
+    text-align: left;
+    padding: .5rem 0 .25rem;
+    color: #1f2937;
+
+    &_tag { display: inline-block; background: #e6f4f7; color: #007f96; font-size: .72rem; font-weight: 700; letter-spacing: .05em;
+        text-transform: uppercase; padding: .2rem .6rem; border-radius: 999px; }
+    &_titulo { margin: .6rem 0 .3rem; font-size: 1.35rem; line-height: 1.25; color: #1f1f1f; }
+    &_intro { margin: 0 0 1rem; color: #555; font-size: .95rem; }
+
+    &_pasos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .6rem; }
+    &_paso {
+        display: flex; gap: .85rem; align-items: flex-start; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: .7rem .9rem;
+        h3 { margin: 0 0 .15rem; font-size: .98rem; color: #1f2937; }
+        &--dest { border-color: #007f96; background: #f3fafb; }
+    }
+    &_num {
+        flex: none; width: 28px; height: 28px; border-radius: 50%; background: #007f96; color: #fff; font-weight: 700; font-size: .9rem;
+        display: flex; align-items: center; justify-content: center; margin-top: .1rem;
+    }
+    &_cuerpo { flex: 1; min-width: 0; }
+
+    // Flecha a la derecha: indica que el paso tiene más info
+    &_flecha {
+        flex: none; align-self: center; width: 8px; height: 8px; margin: -.2rem .2rem 0 0;
+        border-right: 2px solid #007f96; border-bottom: 2px solid #007f96;
+        transform: rotate(45deg); transition: transform .35s ease, margin .35s ease;
+    }
+    &_paso:hover &_flecha, &_paso:focus-within &_flecha { transform: rotate(-135deg); margin-top: .2rem; }
+
+    // El texto se despliega con la altura real (grid 0fr -> 1fr): sin saltos ni "alturas máximas" adivinadas.
+    // Abre con un pequeño retraso (evita que se abra todo al pasar el mouse rápido por la lista) y cierra al instante.
+    &_txt {
+        display: grid; grid-template-rows: 0fr; opacity: 0;
+        transition: grid-template-rows .35s cubic-bezier(.4, 0, .2, 1), opacity .25s ease;
+        &_in { overflow: hidden; min-height: 0; }
+    }
+    &_paso:hover &_txt, &_paso:focus-within &_txt {
+        grid-template-rows: 1fr; opacity: 1;
+        transition-delay: .12s;
+    }
+
+    // En pantallas táctiles no hay hover: se muestra todo y se oculta la flecha
+    @media (hover: none) {
+        .nov_txt { grid-template-rows: 1fr; opacity: 1; }
+        .nov_flecha { display: none; }
+    }
+
+    // Ruta dentro de PLEX
+    &_ruta {
+        display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin: .25rem 0 .4rem;
+        span { background: #fff; border: 1px solid #007f96; color: #007f96; font-weight: 600; font-size: .82rem; padding: .15rem .55rem; border-radius: 6px; }
+        i { font-style: normal; color: #6b7280; }
+    }
+    &_sub { margin: 0; padding-left: 1.2rem; li { margin: .15rem 0; } }
+
+    &_aviso { margin-top: .9rem; background: #fff3e0; color: #9a3412; border-radius: 10px; padding: .65rem .9rem; font-size: .88rem; line-height: 1.4; }
+
+    &_acc { display: flex; justify-content: flex-end; gap: .6rem; margin-top: 1rem; }
+    &_btn {
+        background: #007f96; color: #fff; border: 1px solid #007f96; border-radius: 8px; padding: .55rem 1.2rem; font-size: .95rem; font-weight: 600; cursor: pointer;
+        &:hover { background: #006a7d; }
+        &--sec { background: #fff; color: #007f96; &:hover { background: #f3fafb; } }
+    }
+}

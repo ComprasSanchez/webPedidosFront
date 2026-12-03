@@ -1,0 +1,290 @@
+// features/sobrestock/RecepcionDeposito.jsx
+// Depósito: bandeja de envíos en camino (los armó la sucursal) y recepción con pistoleo de código de barras.
+// Se controla lo que llega contra lo que la sucursal dijo que mandó. Si falta algo, se deja el motivo.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import toast from "react-hot-toast";
+import { API_URL } from "../../config/api";
+import { useAuth } from "../../context/AuthContext";
+import { num, fecha, normalizar, pitar, coincide } from "./pistoleo";
+import BuscarPorNombre from "./BuscarPorNombre";
+import "../../styles/solicitudesSobrestock.scss";
+
+const MOTIVOS = ["No llegó en la caja", "Llegó dañado o roto", "Llegó vencido", "Otro"];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Recepción de UN envío
+// ─────────────────────────────────────────────────────────────────────────────
+function RecibirEnvio({ id, onVolver, onTerminada }) {
+    const { authFetch } = useAuth();
+    const clave = `sbs_recepcion_${id}`;
+    const [env, setEnv] = useState(null);
+    const [cargando, setCargando] = useState(true);
+    const [error, setError] = useState(null);
+    const [pist, setPist] = useState({});        // itemId -> unidades pistoleadas
+    const [motivo, setMotivo] = useState({});    // itemId -> { tipo, texto }
+    const [codigo, setCodigo] = useState("");
+    const [ultimo, setUltimo] = useState(null);  // { ok, texto } resultado del último pistoleo
+    const [obs, setObs] = useState("");
+    const [guardando, setGuardando] = useState(false);
+    const [resaltado, setResaltado] = useState(null);
+    const [filtro, setFiltro] = useState("");    // búsqueda por nombre (productos sin código o con código ilegible)
+    const entrada = useRef(null);
+
+    useEffect(() => {
+        let vivo = true;
+        (async () => {
+            try {
+                const r = await authFetch(`${API_URL}/api/sobrestock/solicitudes/${id}`);
+                const j = await r.json();
+                if (!r.ok) throw new Error(j.error || "Error");
+                if (!vivo) return;
+                setEnv(j);
+                // Recupera el pistoleo en curso si se cerró la pantalla a medias
+                try {
+                    const g = JSON.parse(sessionStorage.getItem(clave) || "null");
+                    if (g?.pist) setPist(g.pist);
+                    if (g?.motivo) setMotivo(g.motivo);
+                } catch { /* sin guardado */ }
+            } catch (e) { if (vivo) setError(e.message); }
+            finally { if (vivo) setCargando(false); }
+        })();
+        return () => { vivo = false; };
+    }, [id, authFetch, clave]);
+
+    useEffect(() => {
+        if (!env) return;
+        try { sessionStorage.setItem(clave, JSON.stringify({ pist, motivo })); } catch { /* noop */ }
+    }, [pist, motivo, env, clave]);
+
+    // Solo se controlan las líneas que la sucursal efectivamente mandó
+    const items = useMemo(() => (env?.items || []).filter((i) => i.cantidadEnviada > 0), [env]);
+
+    // código de barras (normalizado) -> item
+    const indice = useMemo(() => {
+        const m = new Map();
+        items.forEach((it) => {
+            it.codebars.forEach((c) => m.set(normalizar(c), it));
+            m.set(normalizar(it.idProducto), it);   // por si tipean el código Plex
+        });
+        return m;
+    }, [items]);
+
+    const enfocar = () => setTimeout(() => entrada.current?.focus(), 0);
+
+    // Suma una unidad de un producto (viene del pistoleo o de la búsqueda por nombre)
+    const sumar = (it) => {
+        const actual = pist[it.id] || 0;
+        if (actual >= it.cantidadEnviada) {
+            setUltimo({ ok: false, texto: `${it.producto}: la sucursal registró ${it.cantidadEnviada} y ya las pistoleaste. Si llegó más, avisá a Compras.` }); pitar(false);
+            setResaltado(it.id); return;
+        }
+        setPist((p) => ({ ...p, [it.id]: actual + 1 }));
+        setUltimo({ ok: true, texto: `${it.producto} · ${actual + 1} de ${it.cantidadEnviada}` });
+        setResaltado(it.id); pitar(true);
+        setFiltro("");   // vuelve la lista completa; la fila se centra cuando ya está visible
+        setTimeout(() => document.getElementById(`sbs_rec_fila_${it.id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 50);
+    };
+
+    const pistolear = (texto) => {
+        const c = normalizar(texto);
+        if (!c) return;
+        const it = indice.get(c);
+        if (!it) { setUltimo({ ok: false, texto: `El código ${texto.trim()} no está en este envío` }); pitar(false); return; }
+        sumar(it);
+    };
+
+    // Enter en el buscador por nombre: si es un código de barras que cayó ahí, se pistolea; si queda un solo producto, suma 1
+    const buscarEnter = (texto) => {
+        const t = texto.trim();
+        if (!t) return;
+        if (/^\d{4,}$/.test(t) && indice.has(normalizar(t))) { pistolear(t); enfocar(); return; }
+        const hallados = items.filter((i) => coincide(i.producto, t));
+        if (hallados.length === 1) { sumar(hallados[0]); enfocar(); return; }
+        setUltimo({ ok: false, texto: hallados.length ? `Hay ${hallados.length} productos que coinciden: tocá + en el que corresponda` : `Ningún producto del envío coincide con "${t}"` });
+        pitar(false);
+    };
+
+    const fijar = (it, v) => setPist((p) => ({ ...p, [it.id]: Math.min(it.cantidadEnviada, Math.max(0, Math.floor(Number(v) || 0))) }));
+
+    const visibles = filtro.trim() ? items.filter((i) => coincide(i.producto, filtro)) : items;
+    const totEnv = items.reduce((s, i) => s + i.cantidadEnviada, 0);
+    const totPist = items.reduce((s, i) => s + (pist[i.id] || 0), 0);
+    const completas = items.filter((i) => (pist[i.id] || 0) >= i.cantidadEnviada).length;
+    const conDiferencia = items.filter((i) => (pist[i.id] || 0) < i.cantidadEnviada);
+
+    const textoMotivo = (i) => {
+        const m = motivo[i.id];
+        if (!m?.tipo) return "";
+        return m.tipo === "Otro" ? (m.texto || "").trim() : m.tipo;
+    };
+    const faltaMotivo = conDiferencia.filter((i) => !textoMotivo(i));
+
+    const confirmar = async () => {
+        if (faltaMotivo.length) { toast.error(`Indicá el motivo de lo que no llegó (${faltaMotivo.length} producto${faltaMotivo.length > 1 ? "s" : ""})`); return; }
+        const msg = totPist === 0
+            ? "No pistoleaste ningún producto: se va a registrar que NO llegó nada. ¿Confirmás?"
+            : `¿Confirmás la recepción de ${num(totPist)} de ${num(totEnv)} unidades?${conDiferencia.length ? `\nHay ${conDiferencia.length} producto(s) con diferencia: ${num(totEnv - totPist)} unidad(es) faltantes.` : ""}`;
+        if (!window.confirm(msg)) return;
+        setGuardando(true);
+        try {
+            const r = await authFetch(`${API_URL}/api/sobrestock/envios/${id}/recibir`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    observaciones: obs.trim() || undefined,
+                    items: items.map((i) => ({ id: i.id, cantidadRecibida: pist[i.id] || 0, motivo: textoMotivo(i) || undefined })),
+                }),
+            });
+            const j = await r.json();
+            if (!r.ok) throw new Error(j.error || "Error");
+            try { sessionStorage.removeItem(clave); } catch { /* noop */ }
+            toast.success(j.lineasConDiferencia
+                ? `Recepción registrada con ${j.lineasConDiferencia} línea(s) con diferencia.`
+                : "Recepción registrada sin diferencias.");
+            onTerminada();
+        } catch (e) {
+            toast.error(e.message);
+        } finally {
+            setGuardando(false);
+        }
+    };
+
+    if (cargando) return <div className="sbs_msg">Cargando envío…</div>;
+    if (error) return <div className="sbs_msg sbs_msg--err">{error} <button className="sbs_btn sbs_btn--sec" onClick={onVolver}>Volver</button></div>;
+    if (env.estado !== "enviado") {
+        return <div className="sbs_msg">Este envío ya está {env.estado}. <button className="sbs_btn sbs_btn--sec" onClick={onVolver}>Volver</button></div>;
+    }
+
+    return (
+        <div className="sol">
+            <div className="sol_cab">
+                <button type="button" className="sbs_btn sbs_btn--sec sol_volver" onClick={onVolver}>‹ Volver</button>
+                <div>
+                    <h2>Recepción del envío #{env.id} · {env.sucursal}</h2>
+                    <span className="sol_meta">Enviado por la sucursal el {fecha(env.enviadoAt)}</span>
+                </div>
+            </div>
+            {env.observaciones && <div className="sol_nota">💬 {env.observaciones}</div>}
+
+            <div className="sol_scan">
+                <label htmlFor="sbs_scan_rec">Pistoleá el código de barras de cada producto que llegó</label>
+                <input
+                    id="sbs_scan_rec" ref={entrada} autoFocus type="text" inputMode="numeric" autoComplete="off" value={codigo}
+                    onChange={(e) => setCodigo(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); pistolear(codigo); setCodigo(""); enfocar(); } }}
+                    placeholder="Apuntá el lector acá…"
+                />
+                {ultimo && <div className={`sol_ultimo ${ultimo.ok ? "ok" : "err"}`}>{ultimo.ok ? "✔" : "✖"} {ultimo.texto}</div>}
+            </div>
+
+            <BuscarPorNombre id="sbs_buscar_rec" valor={filtro} onChange={setFiltro} onEnter={buscarEnter} visibles={visibles.length} total={items.length} />
+
+            <div className="sol_kpis">
+                <div><span>Recibidas</span><b>{num(totPist)}</b><small> de {num(totEnv)} u. enviadas</small></div>
+                <div><span>Líneas completas</span><b>{completas}</b><small> de {items.length}</small></div>
+                <div className="sol_barra"><i style={{ width: `${totEnv ? Math.min(100, (100 * totPist) / totEnv) : 0}%` }} /></div>
+            </div>
+
+            <div className="sbs_tabla_wrap">
+                <table className="sbs_tabla sol_tabla">
+                    <thead>
+                        <tr><th>Producto</th><th className="n">Enviado</th><th className="n">Recibido</th><th>Si recibís menos, ¿por qué?</th></tr>
+                    </thead>
+                    <tbody>
+                        {!visibles.length && <tr><td colSpan="4" className="vacio">Ningún producto coincide con “{filtro.trim()}”.</td></tr>}
+                        {visibles.map((i) => {
+                            const p = pist[i.id] || 0;
+                            const completa = p >= i.cantidadEnviada;
+                            const m = motivo[i.id] || {};
+                            return (
+                                <tr key={i.id} id={`sbs_rec_fila_${i.id}`} className={`${completa ? "sol_ok" : ""} ${resaltado === i.id ? "sol_res" : ""}`}>
+                                    <td>{i.producto}{!i.codebars.length && <small className="sbs_tag" title="Sin código de barras en Plex: buscalo por nombre y cargá la cantidad a mano">sin código</small>}</td>
+                                    <td className="n"><b>{i.cantidadEnviada}</b></td>
+                                    <td className="n">
+                                        <div className="sol_cant">
+                                            <button type="button" onClick={() => fijar(i, p - 1)} disabled={p <= 0}>−</button>
+                                            <input type="number" min="0" max={i.cantidadEnviada} value={p} onChange={(e) => fijar(i, e.target.value)} />
+                                            <button type="button" onClick={() => fijar(i, p + 1)} disabled={completa}>+</button>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        {completa ? <span className="sol_check">Completo</span> : (
+                                            <div className="sol_motivo">
+                                                <select value={m.tipo || ""} onChange={(e) => setMotivo({ ...motivo, [i.id]: { ...m, tipo: e.target.value } })}>
+                                                    <option value="">— Elegí un motivo —</option>
+                                                    {MOTIVOS.map((x) => <option key={x} value={x}>{x}</option>)}
+                                                </select>
+                                                {m.tipo === "Otro" && (
+                                                    <input type="text" maxLength={120} value={m.texto || ""} placeholder="Escribí el motivo"
+                                                        onChange={(e) => setMotivo({ ...motivo, [i.id]: { ...m, texto: e.target.value } })} />
+                                                )}
+                                            </div>
+                                        )}
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
+
+            <div className="sbs_barra sol_pie">
+                <input type="text" maxLength={150} value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Comentario sobre la recepción (opcional)" />
+                <button type="button" className="sbs_btn" disabled={guardando} onClick={confirmar}>
+                    {guardando ? "Guardando…" : `Confirmar recepción (${num(totPist)} u.)`}
+                </button>
+            </div>
+        </div>
+    );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Bandeja: envíos en camino (enviados por la sucursal, todavía sin recibir)
+// ─────────────────────────────────────────────────────────────────────────────
+export default function RecepcionDeposito({ onIrAEnvios }) {
+    const { authFetch } = useAuth();
+    const [lista, setLista] = useState(null);
+    const [error, setError] = useState(null);
+    const [recibiendo, setRecibiendo] = useState(null);
+
+    const cargar = useCallback(async () => {
+        try {
+            const r = await authFetch(`${API_URL}/api/sobrestock/envios?estado=enviado`);
+            const j = await r.json();
+            if (!r.ok) throw new Error(j.error || "Error");
+            setLista(j); setError(null);
+        } catch (e) { setError(e.message); }
+    }, [authFetch]);
+
+    useEffect(() => { cargar(); }, [cargar]);
+
+    if (recibiendo) {
+        return <RecibirEnvio id={recibiendo} onVolver={() => { setRecibiendo(null); cargar(); }} onTerminada={() => { setRecibiendo(null); cargar(); onIrAEnvios?.(); }} />;
+    }
+
+    return (
+        <div className="sol">
+            {error && <div className="sbs_msg sbs_msg--err">{error}</div>}
+            {lista === null && !error && <div className="sbs_msg">Cargando…</div>}
+            {lista && !lista.length && (
+                <div className="sol_vacio">
+                    <b>No hay envíos en camino.</b>
+                    <span>Cuando una sucursal confirme un envío, te aparece acá para recibirlo escaneando los productos.</span>
+                </div>
+            )}
+            <div className="sol_lista">
+                {(lista || []).map((e) => (
+                    <div key={e.id} className="sol_card">
+                        <div>
+                            <h3>Envío #{e.id} · {e.sucursal_codigo}</h3>
+                            <span className="sol_meta">Enviado el {fecha(e.enviado_at || e.created_at)}</span>
+                            <div className="sol_cifras"><b>{e.total_renglones}</b> productos · <b>{num(e.total_unidades)}</b> unidades</div>
+                            {e.observaciones && <div className="sol_nota">💬 {e.observaciones}</div>}
+                        </div>
+                        <button type="button" className="sbs_btn" onClick={() => setRecibiendo(e.id)}>Recibir</button>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+}

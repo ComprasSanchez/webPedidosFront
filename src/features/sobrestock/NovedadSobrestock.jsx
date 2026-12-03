@@ -1,0 +1,104 @@
+// features/sobrestock/NovedadSobrestock.jsx
+// Pop up que explica Sobrestock a las sucursales.
+//  - <NovedadSobrestock />: se abre solo UNA vez por usuario (se recuerda en localStorage).
+//  - <GuiaSobrestock />: la misma guía, para abrirla a mano desde el botón "¿Cómo funciona?".
+import { useEffect, useState } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
+import Modal from "../../components/ui/Modal";
+import "../../styles/novedadSobrestock.scss";
+
+const VERSION = "v2";
+
+const PASOS = [
+    {
+        titulo: "Te llega una solicitud",
+        texto: <>Compras te pide devolver mercadería al depósito. Te avisamos con un <b>número rojo</b> sobre el ícono de <b>Devolución de sobrestock</b> en el menú.</>,
+    },
+    {
+        titulo: "Entrá y tocá Armar",
+        texto: <>En <b>Solicitudes para armar</b> elegí la solicitud y tocá <b>Armar</b>. Ves cuánto te piden de cada producto.</>,
+    },
+    {
+        titulo: "Pistoleá cada producto",
+        destacado: true,
+        // fijo: siempre visible. texto: se despliega al pasar el mouse.
+        fijo: <div className="nov_ruta"><span>Escaneá el código de barras de cada producto que mandás</span></div>,
+        texto: <>El sistema suma de a una unidad y te avisa con un sonido si el producto no corresponde o si ya completaste la cantidad. Si un producto no tiene código, cargá la cantidad con los botones <b>+</b> y <b>−</b>.</>,
+    },
+    {
+        titulo: "Si no podés mandar todo, indicá el motivo",
+        texto: <>Puede ser que no tengas el stock físico, que no lo encuentres o que esté vencido. Elegí el motivo en cada línea. No se puede mandar más de lo pedido.</>,
+    },
+    {
+        titulo: "Confirmá y mandá al depósito",
+        texto: <>Tocá <b>Confirmar envío</b> y llevá la mercadería al depósito. Ellos la controlan escaneando cada producto y confirman la recepción en el sistema.</>,
+    },
+];
+
+export function GuiaSobrestock({ onCerrar, onIr }) {
+    return (
+        <Modal onClose={onCerrar}>
+            <div className="nov">
+                <span className="nov_tag">Novedad</span>
+                <h2 className="nov_titulo">Devolución de sobrestock al depósito</h2>
+                <p className="nov_intro">Ahora Compras te pide qué devolver y vos lo armás desde el sistema, escaneando los productos.</p>
+
+                <ol className="nov_pasos">
+                    {PASOS.map((p, i) => (
+                        <li
+                            key={i}
+                            tabIndex={0}
+                            className={p.destacado ? "nov_paso nov_paso--dest" : "nov_paso"}
+                        >
+                            <span className="nov_num">{i + 1}</span>
+                            <div className="nov_cuerpo">
+                                <h3>{p.titulo}</h3>
+                                {p.fijo}
+                                <div className="nov_txt"><div className="nov_txt_in">{p.texto}</div></div>
+                            </div>
+                            <span className="nov_flecha" aria-hidden="true" />
+                        </li>
+                    ))}
+                </ol>
+
+
+                <div className="nov_aviso">
+                    <b>Importante:</b> pistoleá solo lo que realmente vas a mandar. No hace falta hacer ninguna baja de stock en PLEX por tu cuenta.
+                </div>
+
+                <div className="nov_acc">
+                    {onIr && <button type="button" className="nov_btn" onClick={onIr}>Ver mis solicitudes</button>}
+                    <button type="button" className="nov_btn nov_btn--sec" onClick={onCerrar}>Entendido</button>
+                </div>
+            </div>
+        </Modal>
+    );
+}
+
+export default function NovedadSobrestock() {
+    const { usuario } = useAuth();
+    const navigate = useNavigate();
+    const { pathname } = useLocation();
+    const [abierto, setAbierto] = useState(false);
+
+    const clave = `novedad_sobrestock_${VERSION}_${usuario?.id ?? usuario?.sucursal_codigo ?? usuario?.usuario ?? "u"}`;
+
+    useEffect(() => {
+        if (!usuario || usuario.rol !== "sucursal") return;
+        try { if (!localStorage.getItem(clave)) setAbierto(true); } catch { /* sin storage: no se muestra */ }
+    }, [usuario, clave]);
+
+    const cerrar = () => {
+        try { localStorage.setItem(clave, "1"); } catch { /* noop */ }
+        setAbierto(false);
+    };
+
+    if (!abierto) return null;
+    return (
+        <GuiaSobrestock
+            onCerrar={cerrar}
+            onIr={pathname === "/sobrestock" ? null : () => { cerrar(); navigate("/sobrestock"); }}
+        />
+    );
+}

@@ -229,3 +229,10 @@
     font-size: 1.15rem;
     /* tamaño del ícono */
 }
+// Contador de solicitudes pendientes sobre el ícono de Sobrestock
+.navbar_link { position: relative; }
+.navbar_badge {
+    position: absolute; top: -6px; right: -8px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+    background: #dc2626; color: #fff; font-size: .7rem; font-weight: 700; line-height: 18px; text-align: center;
+    box-shadow: 0 0 0 2px #fff;
+}

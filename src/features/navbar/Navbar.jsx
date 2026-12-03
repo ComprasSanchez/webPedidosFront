@@ -1,18 +1,48 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
 import { useAuth } from "../../context/AuthContext";
+import { API_URL } from "../../config/api";
 import logo from "../../assets/logo.png";
 import { FaSearch, FaShoppingCart, FaSignOutAlt, FaUserShield, FaKey, FaStore, FaUsers, FaWarehouse, FaFileImport, FaClipboardList, FaHandshake, FaBoxOpen } from "react-icons/fa";
 import ModalSeleccionSucursal from "../../components/ui/ModalSeleccionSucursal";
 
 export default function Navbar() {
-    const { usuario, logout } = useAuth();
+    const { usuario, logout, authFetch } = useAuth();
     const [open, setOpen] = useState(false);
+    const [pendientes, setPendientes] = useState(0);   // solicitudes de devolución que Compras le pidió a la sucursal
+    const ultimoAviso = useRef(-1);
+    const authFetchRef = useRef(authFetch);   // authFetch cambia de identidad en cada render del provider: no se usa como dependencia
+    authFetchRef.current = authFetch;
     const [modalSucursalOpen, setModalSucursalOpen] = useState(false);
     const [sucursalSeleccionada, setSucursalSeleccionada] = useState(
         sessionStorage.getItem("sucursalReponer") || ""
     );
     const navigate = useNavigate();
+
+    // Aviso de solicitudes de devolución (Sobrestock) pendientes: solo sucursales. Se consulta al entrar y cada 90 s,
+    // y de inmediato cuando la pantalla de Sobrestock cierra una solicitud ("sobrestock:actualizar").
+    useEffect(() => {
+        if (usuario?.rol !== "sucursal") { setPendientes(0); return undefined; }
+        let vivo = true;
+        const consultar = async () => {
+            try {
+                const r = await authFetchRef.current(`${API_URL}/api/sobrestock/solicitudes/pendientes`);
+                if (!r.ok || !vivo) return;
+                const { cantidad } = await r.json();
+                setPendientes(cantidad);
+                // Avisa al entrar (si hay) y cuando llegan nuevas
+                if (cantidad > 0 && cantidad > ultimoAviso.current) {
+                    toast(`Tenés ${cantidad} solicitud${cantidad > 1 ? "es" : ""} de devolución al depósito para armar`, { icon: "📦", duration: 7000 });
+                }
+                ultimoAviso.current = cantidad;
+            } catch { /* sin conexión: se reintenta en el próximo ciclo */ }
+        };
+        consultar();
+        const t = setInterval(consultar, 90000);
+        window.addEventListener("sobrestock:actualizar", consultar);
+        return () => { vivo = false; clearInterval(t); window.removeEventListener("sobrestock:actualizar", consultar); };
+    }, [usuario?.rol]);
 
     // 🔧 Links según el rol del usuario
     const getLinks = () => {
@@ -28,20 +58,23 @@ export default function Navbar() {
                 { to: "/buscador", label: "Buscador", icon: FaSearch },
                 { to: "/revisar", label: "Carrito", icon: FaShoppingCart },
                 { to: "/reposicion/resumen", label: "Resumen", icon: FaClipboardList },
-                { to: "/reposicion/convenios", label: "Convenios", icon: FaHandshake }
+                { to: "/reposicion/convenios", label: "Convenios", icon: FaHandshake },
+                { to: "/sobrestock", label: "Devolución de sobrestock", icon: FaBoxOpen }
             ];
         }
 
         if (usuario?.rol === "sucursal") {
             return [
                 { to: "/buscador", label: "Inicio", icon: FaSearch },
-                { to: "/revisar", label: "Carrito", icon: FaShoppingCart }
+                { to: "/revisar", label: "Carrito", icon: FaShoppingCart },
+                { to: "/sobrestock", label: "Devolución de sobrestock", icon: FaBoxOpen }
             ];
         }
 
         if (usuario?.rol === "deposito") {
             return [
-                { to: "/deposito", label: "Panel Depósito", icon: FaBoxOpen }
+                { to: "/deposito", label: "Panel Depósito", icon: FaBoxOpen },
+                { to: "/sobrestock", label: "Devolución de sobrestock", icon: FaWarehouse }
             ];
         }
 
@@ -99,6 +132,7 @@ export default function Navbar() {
                                     onClick={() => setOpen(false)}
                                 >
                                     {l.icon ? <l.icon className="navbar_icon" aria-hidden="true" /> : l.label}
+                                    {l.to === "/sobrestock" && pendientes > 0 && <span className="navbar_badge" aria-label={`${pendientes} pendientes`}>{pendientes}</span>}
                                 </NavLink>
                             </li>
                         ))}

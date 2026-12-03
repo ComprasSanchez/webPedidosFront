@@ -10,6 +10,8 @@ import PanelCredenciales from "../features/admin/PanelCredenciales";
 import ResumenPedidos from "../features/reposicion/ResumenPedidos";
 import GestionConvenios from "../features/convenios/GestionConvenios";
 import GestionDeposito from "../features/deposito/GestionDeposito";
+import Sobrestock from "../features/sobrestock/Sobrestock";
+import NovedadSobrestock from "../features/sobrestock/NovedadSobrestock";
 import Navbar from "../features/navbar/Navbar";
 
 // ✅ Ruta privada con control de login + roles
@@ -113,10 +115,21 @@ const AppRouter = () => {
                     }
                 />
 
+                {/* Sobrestock: sucursal envía al depósito; depósito confirma recepción */}
+                <Route
+                    path="/sobrestock"
+                    element={
+                        <PrivateRoute roles={["sucursal", "compras", "deposito", "admin"]}>
+                            <Sobrestock />
+                        </PrivateRoute>
+                    }
+                />
+
                 {/* Default */}
                 <Route path="/" element={<Navigate to={getDefaultRoute()} replace />} />
                 <Route path="*" element={<Navigate to={getDefaultRoute()} replace />} />
             </Routes>
+            {!hideNavbar && <NovedadSobrestock />}
             <Toaster position="top-center" />
         </>
     );
