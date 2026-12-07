@@ -1,11 +1,14 @@
 // features/sobrestock/SolicitudesSucursal.jsx
 // Sucursal: bandeja de solicitudes de devolución al depósito (las pide Compras) y armado con pistoleo de código de barras.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+// Además del pistoleo, la sucursal informa el lote y vencimiento de lo que manda (así el depósito lo recibe ya cargado).
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { API_URL } from "../../config/api";
 import { useAuth } from "../../context/AuthContext";
 import { num, fecha, normalizar, pitar, coincide } from "./pistoleo";
+import { filaVacia, validarFilas } from "./lotes";
 import BuscarPorNombre from "./BuscarPorNombre";
+import LotesLinea from "./LotesLinea";
 import "../../styles/solicitudesSobrestock.scss";
 
 const MOTIVOS = ["No tengo stock físico", "No lo encontré", "Producto vencido o en mal estado", "Otro"];
@@ -21,6 +24,7 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
     const [error, setError] = useState(null);
     const [pist, setPist] = useState({});        // itemId -> unidades pistoleadas
     const [motivo, setMotivo] = useState({});    // itemId -> { tipo, texto }
+    const [lotesEdit, setLotesEdit] = useState({}); // itemId -> filas de lote que la sucursal cargó (si no cargó, una fila vacía)
     const [codigo, setCodigo] = useState("");
     const [ultimo, setUltimo] = useState(null);  // { ok, texto } resultado del último pistoleo
     const [obs, setObs] = useState("");
@@ -43,6 +47,7 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
                     const g = JSON.parse(sessionStorage.getItem(clave) || "null");
                     if (g?.pist) setPist(g.pist);
                     if (g?.motivo) setMotivo(g.motivo);
+                    if (g?.lotes) setLotesEdit(g.lotes);
                 } catch { /* sin guardado */ }
             } catch (e) { if (vivo) setError(e.message); }
             finally { if (vivo) setCargando(false); }
@@ -52,8 +57,18 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
 
     useEffect(() => {
         if (!sol) return;
-        try { sessionStorage.setItem(clave, JSON.stringify({ pist, motivo })); } catch { /* noop */ }
-    }, [pist, motivo, sol, clave]);
+        try { sessionStorage.setItem(clave, JSON.stringify({ pist, motivo, lotes: lotesEdit })); } catch { /* noop */ }
+    }, [pist, motivo, lotesEdit, sol, clave]);
+
+    // Vencimiento de un lote según Quantio ("YYYY-MM-DD" o null). Es una ayuda: si falla, la sucursal lo escribe a mano.
+    const buscarVencimiento = useCallback(async (idProducto, lote) => {
+        try {
+            const r = await authFetch(`${API_URL}/api/sobrestock/lotes/vencimiento?idProducto=${encodeURIComponent(idProducto)}&lote=${encodeURIComponent(lote)}`);
+            if (!r.ok) return null;
+            const j = await r.json();
+            return j?.vencimiento || null;
+        } catch { return null; }
+    }, [authFetch]);
 
     // código de barras (normalizado) -> item
     const indice = useMemo(() => {
@@ -116,8 +131,29 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
     };
     const faltaMotivo = incompletas.filter((i) => !textoMotivo(i));
 
+    // Lote y vencimiento: solo de lo que se manda y de los productos que lo exigen. Arranca con una fila vacía: los lotes que
+    // sugiere Compras NO se cargan solos, la sucursal tiene que elegir uno (o escribirlo) mirando la caja.
+    const filasDe = (i) => {
+        const p = pist[i.id] || 0;
+        if (p <= 0 || !i.requiereLote) return [];
+        return lotesEdit[i.id] || [filaVacia(p)];
+    };
+    const conLote = items.filter((i) => (pist[i.id] || 0) > 0 && i.requiereLote);
+    const lotesOk = conLote.filter((i) => validarFilas(filasDe(i), pist[i.id] || 0).ok).length;
+
     const confirmar = async () => {
         if (faltaMotivo.length) { toast.error(`Indicá el motivo de lo que no mandás (${faltaMotivo.length} producto${faltaMotivo.length > 1 ? "s" : ""})`); return; }
+        const lotesPorItem = new Map();
+        for (const i of conLote) {
+            const v = validarFilas(filasDe(i), pist[i.id] || 0);
+            if (!v.ok) {
+                toast.error(`${i.producto}: ${v.error}`);
+                setFiltro(""); setResaltado(i.id);
+                setTimeout(() => document.getElementById(`sbs_fila_${i.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
+                return;
+            }
+            lotesPorItem.set(i.id, v.lotes);
+        }
         const sinNada = totPist === 0;
         const msg = sinNada
             ? "No pistoleaste ningún producto: la solicitud se va a cerrar SIN envío. ¿Confirmás?"
@@ -130,7 +166,7 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     observaciones: obs.trim() || undefined,
-                    items: items.map((i) => ({ id: i.id, cantidad: pist[i.id] || 0, motivo: textoMotivo(i) || undefined })),
+                    items: items.map((i) => ({ id: i.id, cantidad: pist[i.id] || 0, motivo: textoMotivo(i) || undefined, lotes: lotesPorItem.get(i.id) })),
                 }),
             });
             const j = await r.json();
@@ -179,6 +215,7 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
             <div className="sol_kpis">
                 <div><span>Pistoleadas</span><b>{num(totPist)}</b><small> de {num(totSolic)} u.</small></div>
                 <div><span>Líneas completas</span><b>{completas}</b><small> de {items.length}</small></div>
+                {conLote.length > 0 && <div><span>Lote y vencimiento</span><b>{lotesOk}</b><small> de {conLote.length} líneas</small></div>}
                 <div className="sol_barra"><i style={{ width: `${totSolic ? Math.min(100, (100 * totPist) / totSolic) : 0}%` }} /></div>
             </div>
 
@@ -193,8 +230,10 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
                             const p = pist[i.id] || 0;
                             const completa = p >= i.cantidadSolicitada;
                             const m = motivo[i.id] || {};
+                            const filas = filasDe(i);
                             return (
-                                <tr key={i.id} id={`sbs_fila_${i.id}`} className={`${completa ? "sol_ok" : ""} ${resaltado === i.id ? "sol_res" : ""}`}>
+                                <Fragment key={i.id}>
+                                <tr id={`sbs_fila_${i.id}`} className={`${completa ? "sol_ok" : ""} ${resaltado === i.id ? "sol_res" : ""}`}>
                                     <td>{i.producto}{!i.codebars.length && <small className="sbs_tag" title="Sin código de barras en Plex: buscalo por nombre y cargá la cantidad a mano">sin código</small>}</td>
                                     <td className="n"><b>{i.cantidadSolicitada}</b></td>
                                     <td className="n">
@@ -219,6 +258,16 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
                                         )}
                                     </td>
                                 </tr>
+                                {p > 0 && i.requiereLote && (
+                                    <tr className={`sol_lotes_tr ${resaltado === i.id ? "sol_res" : ""}`}>
+                                        <td colSpan="4">
+                                            <LotesLinea
+                                                item={i} cantidad={p} filas={filas} buscarVencimiento={buscarVencimiento}
+                                                onCambiar={(nuevas) => setLotesEdit((prev) => ({ ...prev, [i.id]: nuevas }))}                                            />
+                                        </td>
+                                    </tr>
+                                )}
+                                </Fragment>
                             );
                         })}
                     </tbody>

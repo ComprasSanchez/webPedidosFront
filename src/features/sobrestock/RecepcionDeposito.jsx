@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { API_URL } from "../../config/api";
 import { useAuth } from "../../context/AuthContext";
 import { num, fecha, normalizar, pitar, coincide } from "./pistoleo";
+import { vtoAMesAnio } from "./lotes";
 import BuscarPorNombre from "./BuscarPorNombre";
 import "../../styles/solicitudesSobrestock.scss";
 
@@ -198,7 +199,16 @@ function RecibirEnvio({ id, onVolver, onTerminada }) {
                             const m = motivo[i.id] || {};
                             return (
                                 <tr key={i.id} id={`sbs_rec_fila_${i.id}`} className={`${completa ? "sol_ok" : ""} ${resaltado === i.id ? "sol_res" : ""}`}>
-                                    <td>{i.producto}{!i.codebars.length && <small className="sbs_tag" title="Sin código de barras en Plex: buscalo por nombre y cargá la cantidad a mano">sin código</small>}</td>
+                                    <td>
+                                        {i.producto}{!i.codebars.length && <small className="sbs_tag" title="Sin código de barras en Plex: buscalo por nombre y cargá la cantidad a mano">sin código</small>}
+                                        {i.lotes?.length > 0 && (
+                                            <div className="sol_lotes_ro" title="Lote y vencimiento que informó la sucursal">
+                                                {i.lotes.map((l) => (
+                                                    <span key={`${l.lote}|${l.vencimiento}`}>Lote <b>{l.lote}</b> · vto {vtoAMesAnio(l.vencimiento)} · {num(l.cantidad)} u.</span>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </td>
                                     <td className="n"><b>{i.cantidadEnviada}</b></td>
                                     <td className="n">
                                         <div className="sol_cant">

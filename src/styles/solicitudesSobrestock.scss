@@ -72,4 +72,33 @@
 
     &_pie { gap: 1rem; flex-wrap: wrap;
         input { flex: 1; min-width: 200px; padding: .5rem .7rem; border: 1px solid #d0d0d0; border-radius: 6px; font-size: .9rem; } }
+
+    // Lote y vencimiento de lo que manda la sucursal (debajo de cada producto con unidades pistoleadas)
+    &_lotes_tr > td { padding-top: 0 !important; background: #fafafa; }
+    &_lotes {
+        background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: .6rem .8rem; margin: .1rem 0 .4rem;
+        display: flex; flex-direction: column; gap: .4rem;
+        &_cab { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; font-size: .88rem; }
+        &_estado { font-size: .8rem; font-weight: 600; padding: .15rem .55rem; border-radius: 999px;
+            &.ok { background: #e8f5e9; color: #166534; }
+            &.pend { background: #fff7e6; color: #9a5b00; }
+            &.err { background: #fdecea; color: #b71c1c; } }
+        &_fila { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap;
+            input { padding: .35rem .5rem; border: 1px solid #d0d0d0; border-radius: 6px; font-size: .9rem; box-sizing: border-box;
+                &:focus { outline: none; border-color: #007f96; box-shadow: 0 0 0 3px rgba(0, 127, 150, .15); } }
+            .lote { width: 150px; text-transform: uppercase; }
+            .vto { width: 100px; text-align: center; }
+            .cant { width: 70px; text-align: center; } }
+        &_venc { background: #fdecea !important; color: #b71c1c !important; }
+        &_quitar { width: 28px; height: 28px; border-radius: 6px; border: 1px solid #d0d0d0; background: #fff; color: #6b7280; font-size: 1.1rem; line-height: 1; cursor: pointer;
+            &:hover { color: #b71c1c; border-color: #b71c1c; } }
+        &_pie { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap;
+            .sbs_btn { margin-left: 0; padding: .3rem .7rem; font-size: .82rem; } }
+        &_sug { border: 1px dashed #007f96; background: #f3fafb; color: #0f5b6b; border-radius: 999px; padding: .25rem .65rem; font-size: .8rem; cursor: pointer;
+            &:hover { background: #e3f3f6; } }
+        &_link { background: none; border: 0; color: #007f96; font-size: .8rem; text-decoration: underline; cursor: pointer; padding: .2rem .3rem; }
+        // Vista del depósito: lotes que informó la sucursal, debajo del nombre del producto
+        &_ro { display: flex; flex-wrap: wrap; gap: .25rem .9rem; margin-top: .25rem; font-size: .8rem; color: #4b5563;
+            b { color: #1f2937; } }
+    }
 }
