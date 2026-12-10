@@ -8,7 +8,7 @@ import { useAuth } from "../../context/AuthContext";
 import Modal from "../../components/ui/Modal";
 import "../../styles/novedadSobrestock.scss";
 
-const VERSION = "v2";
+const VERSION = "v3";   // al subirla, el pop up se abre de nuevo una vez por usuario (v3: se suma el paso de lote y vencimiento)
 
 const PASOS = [
     {
@@ -27,12 +27,18 @@ const PASOS = [
         texto: <>El sistema suma de a una unidad y te avisa con un sonido si el producto no corresponde o si ya completaste la cantidad. Si un producto no tiene código, cargá la cantidad con los botones <b>+</b> y <b>−</b>.</>,
     },
     {
+        titulo: "Cargá lote y vencimiento",
+        destacado: true,
+        fijo: <div className="nov_ruta"><span>Mirá la caja: lote, vencimiento (MM/AAAA) y unidades de cada lote</span></div>,
+        texto: <>Debajo de cada producto que pistoleás aparece el bloque <b>Lote y vencimiento</b>. Escribí el lote como figura en la caja y el vencimiento con mes y año (por ejemplo <b>08/2028</b>). Si hay cajas de distintos lotes, tocá <b>+ Agregar otro lote</b> y repartí las unidades: tienen que sumar lo que pistoleaste. Los botones con lote y vencimiento son sugerencias: tocá el que coincide con la caja. Si el sistema completa el vencimiento solo, verificá que sea el de la caja.</>,
+    },
+    {
         titulo: "Si no podés mandar todo, indicá el motivo",
         texto: <>Puede ser que no tengas el stock físico, que no lo encuentres o que esté vencido. Elegí el motivo en cada línea. No se puede mandar más de lo pedido.</>,
     },
     {
         titulo: "Confirmá y mandá al depósito",
-        texto: <>Tocá <b>Confirmar envío</b> y llevá la mercadería al depósito. Ellos la controlan escaneando cada producto y confirman la recepción en el sistema.</>,
+        texto: <>Tocá <b>Confirmar envío</b>. No te deja confirmar si a algún producto le falta el lote o el vencimiento, o si las unidades de los lotes no suman lo que pistoleaste. Después llevá la mercadería al depósito: ellos ven el lote y vencimiento que cargaste, la controlan escaneando cada producto y confirman la recepción en el sistema.</>,
     },
 ];
 
