@@ -53,6 +53,7 @@
             span { display: block; font-size: .72rem; color: #6b7280; text-transform: uppercase; letter-spacing: .03em; }
             b { font-size: 1.3rem; } small { color: #6b7280; } }
     }
+    &_kpis > div.sol_kpi_ret { background: #fdecea; border-color: #f5c2c0; b { color: #b71c1c; } }
     &_barra { flex: 1; min-width: 160px; height: 10px; background: #e5e7eb; border-radius: 999px; overflow: hidden;
         i { display: block; height: 100%; background: #007f96; transition: width .2s ease; } }
 
@@ -73,6 +74,13 @@
     &_pie { gap: 1rem; flex-wrap: wrap;
         input { flex: 1; min-width: 200px; padding: .5rem .7rem; border: 1px solid #d0d0d0; border-radius: 6px; font-size: .9rem; } }
 
+    // Cantidad de bultos (sucursal al enviar, depósito al recibir): campo corto en el pie, aparte del control producto por producto
+    &_bultos { display: flex; align-items: center; gap: .5rem; font-size: .88rem; color: #374151; white-space: nowrap;
+        input { flex: 0 0 4.5rem; width: 4.5rem; min-width: 0; text-align: center; font-weight: 600; }
+        small { color: #6b7280; }
+        &.falta input { border-color: #dc2626; } }
+    &_bultos_dif { background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; border-radius: 10px; padding: .5rem .8rem; margin: .5rem 0; font-size: .88rem; }
+
     // Lote y vencimiento de lo que manda la sucursal (debajo de cada producto con unidades pistoleadas)
     &_lotes_tr > td { padding-top: 0 !important; background: #fafafa; }
     &_lotes {
@@ -90,6 +98,9 @@
             .vto { width: 100px; text-align: center; }
             .cant { width: 70px; text-align: center; } }
         &_venc { background: #fdecea !important; color: #b71c1c !important; }
+        // Fila que no se manda: vence antes del mínimo (queda retenida en la sucursal)
+        &_fila--ret input { border-color: #e57373; background: #fff5f5; color: #b71c1c; }
+        &_aviso { background: #fdecea; border: 1px solid #f5c2c0; color: #8a1c1c; border-radius: 8px; padding: .4rem .7rem; font-size: .84rem; }
         &_quitar { width: 28px; height: 28px; border-radius: 6px; border: 1px solid #d0d0d0; background: #fff; color: #6b7280; font-size: 1.1rem; line-height: 1; cursor: pointer;
             &:hover { color: #b71c1c; border-color: #b71c1c; } }
         &_pie { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap;

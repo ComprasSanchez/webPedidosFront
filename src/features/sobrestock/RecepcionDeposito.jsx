@@ -26,6 +26,7 @@ function RecibirEnvio({ id, onVolver, onTerminada }) {
     const [codigo, setCodigo] = useState("");
     const [ultimo, setUltimo] = useState(null);  // { ok, texto } resultado del último pistoleo
     const [obs, setObs] = useState("");
+    const [bultos, setBultos] = useState("");    // bultos que contó el depósito (obligatorio)
     const [guardando, setGuardando] = useState(false);
     const [resaltado, setResaltado] = useState(null);
     const [filtro, setFiltro] = useState("");    // búsqueda por nombre (productos sin código o con código ilegible)
@@ -45,6 +46,7 @@ function RecibirEnvio({ id, onVolver, onTerminada }) {
                     const g = JSON.parse(sessionStorage.getItem(clave) || "null");
                     if (g?.pist) setPist(g.pist);
                     if (g?.motivo) setMotivo(g.motivo);
+                    if (g?.bultos !== undefined && g?.bultos !== "") setBultos(String(g.bultos));
                 } catch { /* sin guardado */ }
             } catch (e) { if (vivo) setError(e.message); }
             finally { if (vivo) setCargando(false); }
@@ -54,8 +56,8 @@ function RecibirEnvio({ id, onVolver, onTerminada }) {
 
     useEffect(() => {
         if (!env) return;
-        try { sessionStorage.setItem(clave, JSON.stringify({ pist, motivo })); } catch { /* noop */ }
-    }, [pist, motivo, env, clave]);
+        try { sessionStorage.setItem(clave, JSON.stringify({ pist, motivo, bultos })); } catch { /* noop */ }
+    }, [pist, motivo, bultos, env, clave]);
 
     // Solo se controlan las líneas que la sucursal efectivamente mandó
     const items = useMemo(() => (env?.items || []).filter((i) => i.cantidadEnviada > 0), [env]);
@@ -120,11 +122,31 @@ function RecibirEnvio({ id, onVolver, onTerminada }) {
     };
     const faltaMotivo = conDiferencia.filter((i) => !textoMotivo(i));
 
+    // Hoja en la que viaja el envío (la sucursal declaró los bultos al armarla). Se cuentan una vez por hoja: si ya se recibió otro envío
+    // de la misma hoja, los bultos ya están contados y no se piden de nuevo.
+    const hoja = env?.hoja || null;
+    const pideBultos = !!hoja && hoja.bultosRecibidos == null;
+    const hermanos = (hoja?.envios || []).filter((x) => x !== env?.id);
+
     const confirmar = async () => {
         if (faltaMotivo.length) { toast.error(`Indicá el motivo de lo que no llegó (${faltaMotivo.length} producto${faltaMotivo.length > 1 ? "s" : ""})`); return; }
+        // Bultos de la hoja: se cuentan UNA sola vez (con el primer envío de la hoja que se recibe), aparte del control producto por producto.
+        // 0 solo si de este envío no llegó nada.
+        let nBultos;
+        let avisoBultos = "";
+        if (pideBultos) {
+            nBultos = bultos === "" ? NaN : Number(bultos);
+            if (!Number.isInteger(nBultos) || nBultos < 0 || (nBultos === 0 && totPist > 0)) {
+                toast.error(totPist === 0 ? "Indicá cuántos bultos de la hoja llegaron (0 si no llegó ninguno)" : "Indicá cuántos bultos de la hoja recibiste");
+                document.getElementById("sbs_bultos_rec")?.focus();
+                return;
+            }
+            const declarados = hoja.bultosEnviados;
+            if (nBultos !== declarados) avisoBultos = `\nOjo: la sucursal declaró ${declarados} bulto${declarados > 1 ? "s" : ""} y vos contaste ${nBultos}.`;
+        }
         const msg = totPist === 0
-            ? "No pistoleaste ningún producto: se va a registrar que NO llegó nada. ¿Confirmás?"
-            : `¿Confirmás la recepción de ${num(totPist)} de ${num(totEnv)} unidades?${conDiferencia.length ? `\nHay ${conDiferencia.length} producto(s) con diferencia: ${num(totEnv - totPist)} unidad(es) faltantes.` : ""}`;
+            ? `No pistoleaste ningún producto: se va a registrar que NO llegó nada.${avisoBultos}\n¿Confirmás?`
+            : `¿Confirmás la recepción de ${num(totPist)} de ${num(totEnv)} unidades?${conDiferencia.length ? `\nHay ${conDiferencia.length} producto(s) con diferencia: ${num(totEnv - totPist)} unidad(es) faltantes.` : ""}${avisoBultos}`;
         if (!window.confirm(msg)) return;
         setGuardando(true);
         try {
@@ -133,6 +155,7 @@ function RecibirEnvio({ id, onVolver, onTerminada }) {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     observaciones: obs.trim() || undefined,
+                    bultos: pideBultos ? nBultos : undefined,
                     items: items.map((i) => ({ id: i.id, cantidadRecibida: pist[i.id] || 0, motivo: textoMotivo(i) || undefined })),
                 }),
             });
@@ -166,6 +189,15 @@ function RecibirEnvio({ id, onVolver, onTerminada }) {
                 </div>
             </div>
             {env.observaciones && <div className="sol_nota">💬 {env.observaciones}</div>}
+            {hoja && (
+                <div className="sol_nota">
+                    📦 Hoja Nº {hoja.id}: la sucursal declaró <b>{hoja.bultosEnviados}</b> bulto{hoja.bultosEnviados > 1 ? "s" : ""}
+                    {hermanos.length > 0 && <> (también trae los envíos {hermanos.map((x) => `#${x}`).join(", ")})</>}.
+                    {pideBultos
+                        ? " Contalos y cargá la cantidad abajo; además de eso, controlá los productos de cada bulto."
+                        : ` El depósito ya los contó: ${hoja.bultosRecibidos} recibido${hoja.bultosRecibidos > 1 ? "s" : ""}. Controlá los productos de este envío.`}
+                </div>
+            )}
 
             <div className="sol_scan">
                 <label htmlFor="sbs_scan_rec">Pistoleá el código de barras de cada producto que llegó</label>
@@ -240,6 +272,14 @@ function RecibirEnvio({ id, onVolver, onTerminada }) {
 
             <div className="sbs_barra sol_pie">
                 <input type="text" maxLength={150} value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Comentario sobre la recepción (opcional)" />
+                {pideBultos && (
+                    <label className="sol_bultos" htmlFor="sbs_bultos_rec">
+                        Bultos de la hoja que recibís
+                        <input id="sbs_bultos_rec" type="number" min="0" max="999" inputMode="numeric" value={bultos}
+                            onChange={(e) => setBultos(e.target.value.replace(/\D/g, "").slice(0, 3))} placeholder="Nº" />
+                        <small>(declarados: {hoja.bultosEnviados})</small>
+                    </label>
+                )}
                 <button type="button" className="sbs_btn" disabled={guardando} onClick={confirmar}>
                     {guardando ? "Guardando…" : `Confirmar recepción (${num(totPist)} u.)`}
                 </button>
@@ -288,7 +328,7 @@ export default function RecepcionDeposito({ onIrAEnvios }) {
                         <div>
                             <h3>Envío #{e.id} · {e.sucursal_codigo}</h3>
                             <span className="sol_meta">Enviado el {fecha(e.enviado_at || e.created_at)}</span>
-                            <div className="sol_cifras"><b>{e.total_renglones}</b> productos · <b>{num(e.total_unidades)}</b> unidades</div>
+                            <div className="sol_cifras"><b>{e.total_renglones}</b> productos · <b>{num(e.total_unidades)}</b> unidades{e.bultos_id != null && e.bultos_enviados != null && <> · hoja Nº {e.bultos_id}: <b>{e.bultos_enviados}</b> bulto{e.bultos_enviados > 1 ? "s" : ""}</>}</div>
                             {e.observaciones && <div className="sol_nota">💬 {e.observaciones}</div>}
                         </div>
                         <button type="button" className="sbs_btn" onClick={() => setRecibiendo(e.id)}>Recibir</button>

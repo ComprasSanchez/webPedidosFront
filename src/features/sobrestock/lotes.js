@@ -34,6 +34,22 @@ export function formatearVtoTipeado(valor) {
 // ¿Ya venció? (el vencimiento es el último día del mes: vence recién cuando termina ese mes)
 export const estaVencido = (iso, hoy = new Date()) => !!iso && iso < `${hoy.getFullYear()}-${dos(hoy.getMonth() + 1)}-${dos(hoy.getDate())}`;
 
+// ¿No se puede mandar? Vence antes del mínimo (vtoMinimo "YYYY-MM-DD" lo calcula el servidor: hoy + 2 meses).
+// Esas unidades se pistolean igual, pero quedan retenidas en la sucursal (registradas) y no van al depósito.
+export const esRetenido = (iso, vtoMinimo) => !!iso && !!vtoMinimo && iso < vtoMinimo;
+
+// Unidades de las filas que no se mandan por vencimiento
+export const unidadesRetenidas = (filas, vtoMinimo) => (filas || []).reduce((s, f) => {
+    const cant = Math.floor(Number(f.cant) || 0);
+    return s + (cant > 0 && esRetenido(parseVto(f.vto), vtoMinimo) ? cant : 0);
+}, 0);
+
+// "2027-02-11" -> "11/02/2027"
+export const fechaCorta = (iso) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso ?? ""));
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
+};
+
 export const filaVacia = (cant = 0) => ({ lote: "", vto: "", cant });
 
 export const sumaFilas = (filas) => (filas || []).reduce((s, f) => s + (Math.floor(Number(f.cant) || 0) > 0 ? Math.floor(Number(f.cant)) : 0), 0);

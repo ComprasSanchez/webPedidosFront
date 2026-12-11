@@ -56,7 +56,8 @@
         &--int { margin: .25rem 0; }
     }
 
-    &_nota_rec { margin: .35rem 0 .25rem; font-size: .82rem; color: #6b7280; }
+    &_nota_rec { margin: .35rem 0 .25rem; font-size: .82rem; color: #6b7280;
+        &.dif { color: #b45309; font-weight: 600; } }
 
     &_tag { margin-left: .5rem; background: #fff3e0; color: #9a3412; border-radius: 10px; padding: .1rem .5rem; font-size: .7rem; }
 
@@ -66,6 +67,16 @@
         &--recibido { background: #e8f5e9; color: #15803d; }
         &--cancelado { background: #f3f4f6; color: #6b7280; } }
 
+    // Hoja impresa: aviso después de armar, barra para imprimir varios envíos juntos y columna de selección
+    &_aviso_imp { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; background: #e8f5e9; border: 1px solid #b7dfbf; color: #166534;
+        border-radius: 10px; padding: .6rem .9rem; margin-bottom: .75rem;
+        span { flex: 1; min-width: 220px; }
+        .sbs_btn { margin-left: 0; } }
+    &_barra_imp { display: flex; align-items: center; margin-bottom: .6rem; justify-content: flex-end; gap: .6rem; flex-wrap: wrap;
+        .sbs_meta { flex: 1; color: #6b7280; font-size: .85rem; }
+        .sbs_btn { margin-left: 0; } }
+    &_col_imp { width: 34px; text-align: center;
+        input { width: 16px; height: 16px; cursor: pointer; } }
     &_barra {
         position: sticky; bottom: 0; display: flex; justify-content: space-between; align-items: center;
         background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: .75rem 1.25rem; margin-top: 1rem;
