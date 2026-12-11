@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import Modal from "../../components/ui/Modal";
+import useSobrestockHabilitado from "./useSobrestockHabilitado";
 import "../../styles/novedadSobrestock.scss";
 
 const VERSION = "v3";   // al subirla, el pop up se abre de nuevo una vez por usuario (v3: se suma el paso de lote y vencimiento)
@@ -87,13 +88,14 @@ export default function NovedadSobrestock() {
     const navigate = useNavigate();
     const { pathname } = useLocation();
     const [abierto, setAbierto] = useState(false);
+    const habilitado = useSobrestockHabilitado();   // solo sucursales en SOBRESTOCK_SUCURSALES (back)
 
     const clave = `novedad_sobrestock_${VERSION}_${usuario?.id ?? usuario?.sucursal_codigo ?? usuario?.usuario ?? "u"}`;
 
     useEffect(() => {
-        if (!usuario || usuario.rol !== "sucursal") return;
+        if (!usuario || usuario.rol !== "sucursal" || habilitado !== true) return;
         try { if (!localStorage.getItem(clave)) setAbierto(true); } catch { /* sin storage: no se muestra */ }
-    }, [usuario, clave]);
+    }, [usuario, clave, habilitado]);
 
     const cerrar = () => {
         try { localStorage.setItem(clave, "1"); } catch { /* noop */ }
