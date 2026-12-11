@@ -10,7 +10,10 @@ import PanelCredenciales from "../features/admin/PanelCredenciales";
 import ResumenPedidos from "../features/reposicion/ResumenPedidos";
 import GestionConvenios from "../features/convenios/GestionConvenios";
 import GestionDeposito from "../features/deposito/GestionDeposito";
+import Sobrestock from "../features/sobrestock/Sobrestock";
+import NovedadSobrestock from "../features/sobrestock/NovedadSobrestock";
 import Navbar from "../features/navbar/Navbar";
+import useSobrestockHabilitado from "../features/sobrestock/useSobrestockHabilitado";
 
 // ✅ Ruta privada con control de login + roles
 const PrivateRoute = ({ children, roles }) => {
@@ -23,6 +26,14 @@ const PrivateRoute = ({ children, roles }) => {
         return <Navigate to="/login" replace />;
     }
 
+    return children;
+};
+
+// Sobrestock: las sucursales que no están en SOBRESTOCK_SUCURSALES (back) vuelven al inicio. El resto de los roles pasa.
+const RutaSobrestock = ({ children }) => {
+    const habilitado = useSobrestockHabilitado();
+    if (habilitado === null) return null;   // consultando
+    if (!habilitado) return <Navigate to="/" replace />;
     return children;
 };
 
@@ -113,10 +124,23 @@ const AppRouter = () => {
                     }
                 />
 
+                {/* Sobrestock: sucursal envía al depósito; depósito confirma recepción */}
+                <Route
+                    path="/sobrestock"
+                    element={
+                        <PrivateRoute roles={["sucursal", "compras", "deposito", "admin"]}>
+                            <RutaSobrestock>
+                                <Sobrestock />
+                            </RutaSobrestock>
+                        </PrivateRoute>
+                    }
+                />
+
                 {/* Default */}
                 <Route path="/" element={<Navigate to={getDefaultRoute()} replace />} />
                 <Route path="*" element={<Navigate to={getDefaultRoute()} replace />} />
             </Routes>
+            {!hideNavbar && <NovedadSobrestock />}
             <Toaster position="top-center" />
         </>
     );

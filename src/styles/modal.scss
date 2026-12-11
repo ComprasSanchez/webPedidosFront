@@ -39,7 +39,7 @@
         font-size: 1.5rem;
         color: #555;
         cursor: pointer;
-        transition: color 0.2s ease;
+        transition: color 0.6s ease;
 
         &:hover {
             color: #000;
@@ -81,7 +81,7 @@
     width: 90%;
     max-width: 650px;
     box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
-    animation: fadeInModal 0.25s ease-in-out;
+    animation: fadeInModal 0.5s ease-in-out;
     position: relative;
 }
 
@@ -206,4 +206,11 @@
     &:active {
         transform: translateY(0);
     }
+}
+
+// El pop up de novedades queda anclado arriba: al desplegar un paso crece hacia abajo sin recentrarse
+.modal_overlay:has(.nov) {
+    align-items: flex-start;
+    padding-top: 5vh;
+    box-sizing: border-box;
 }

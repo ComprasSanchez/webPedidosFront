@@ -1,0 +1,104 @@
+// Sobrestock: solicitudes y armado con pistoleo (prefijo .sol). Reusa .sbs_btn / .sbs_tabla / .sbs_barra de sobrestock.scss
+.sol {
+    color: #1f2937;
+
+    &_meta { color: #6b7280; font-size: .82rem; }
+    &_nota { background: #f3fafb; border: 1px solid #cfe9ee; color: #0f5b6b; border-radius: 10px; padding: .5rem .8rem; margin: .5rem 0; font-size: .88rem; }
+
+    // Bandeja
+    &_lista { display: flex; flex-direction: column; gap: .75rem; }
+    &_card {
+        display: flex; justify-content: space-between; align-items: center; gap: 1rem; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 1rem 1.25rem;
+        h3 { margin: 0 0 .15rem; font-size: 1.05rem; }
+    }
+    &_cifras { margin-top: .35rem; font-size: .9rem; }
+    &_vacio {
+        display: flex; flex-direction: column; gap: .3rem; align-items: center; text-align: center; background: #fff; border: 1px dashed #d1d5db; border-radius: 12px; padding: 2rem 1rem; color: #6b7280;
+        b { color: #1f2937; font-size: 1.05rem; }
+    }
+
+    // Armado
+    &_cab {
+        display: flex; align-items: center; gap: 1rem; margin-bottom: .5rem;
+        h2 { margin: 0; font-size: 1.25rem; }
+    }
+    &_volver { margin-left: 0 !important; }
+
+    &_scan {
+        background: #fff; border: 2px solid #007f96; border-radius: 12px; padding: .9rem 1.1rem; margin: .75rem 0;
+        label { display: block; font-size: .85rem; font-weight: 600; color: #007f96; margin-bottom: .4rem; }
+        input { width: 100%; box-sizing: border-box; padding: .7rem .9rem; font-size: 1.15rem; border: 1px solid #d0d0d0; border-radius: 8px; letter-spacing: .05em;
+            &:focus { outline: none; border-color: #007f96; box-shadow: 0 0 0 3px rgba(0, 127, 150, .15); } }
+    }
+    &_ultimo {
+        margin-top: .55rem; padding: .45rem .75rem; border-radius: 8px; font-size: .92rem; font-weight: 500;
+        &.ok { background: #e8f5e9; color: #166534; }
+        &.err { background: #fdecea; color: #b71c1c; }
+    }
+
+    // Buscador por nombre (productos sin código de barras o con código ilegible)
+    &_buscar {
+        background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: .7rem 1.1rem; margin: 0 0 .75rem;
+        label { display: block; font-size: .8rem; font-weight: 600; color: #6b7280; margin-bottom: .35rem; }
+        &_fila { display: flex; gap: .5rem; align-items: center;
+            input { flex: 1; box-sizing: border-box; padding: .5rem .7rem; font-size: .95rem; border: 1px solid #d0d0d0; border-radius: 8px;
+                &:focus { outline: none; border-color: #007f96; box-shadow: 0 0 0 3px rgba(0, 127, 150, .15); } }
+            .sbs_btn { margin-left: 0; } }
+        .sol_meta { display: block; margin-top: .3rem; }
+    }
+
+    &_kpis {
+        display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: .75rem;
+        > div:not(.sol_barra) { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: .6rem 1.1rem;
+            span { display: block; font-size: .72rem; color: #6b7280; text-transform: uppercase; letter-spacing: .03em; }
+            b { font-size: 1.3rem; } small { color: #6b7280; } }
+    }
+    &_barra { flex: 1; min-width: 160px; height: 10px; background: #e5e7eb; border-radius: 999px; overflow: hidden;
+        i { display: block; height: 100%; background: #007f96; transition: width .2s ease; } }
+
+    &_tabla {
+        tr.sol_ok td { background: #f3faf4; }
+        tr.sol_res td { box-shadow: inset 0 0 0 9999px rgba(0, 127, 150, .08); }
+    }
+    &_cant {
+        display: inline-flex; align-items: center; gap: .3rem;
+        input { width: 64px; text-align: center; padding: .3rem .4rem; border: 1px solid #d0d0d0; border-radius: 6px; font-size: .95rem; }
+        button { width: 30px; height: 30px; border-radius: 6px; border: 1px solid #d0d0d0; background: #fff; font-size: 1.1rem; cursor: pointer; color: #007f96;
+            &:disabled { opacity: .4; cursor: not-allowed; } }
+    }
+    &_check { color: #15803d; font-weight: 600; font-size: .85rem; }
+    &_motivo { display: flex; flex-direction: column; gap: .3rem;
+        select, input { padding: .35rem .5rem; border: 1px solid #d0d0d0; border-radius: 6px; font-size: .85rem; } }
+
+    &_pie { gap: 1rem; flex-wrap: wrap;
+        input { flex: 1; min-width: 200px; padding: .5rem .7rem; border: 1px solid #d0d0d0; border-radius: 6px; font-size: .9rem; } }
+
+    // Lote y vencimiento de lo que manda la sucursal (debajo de cada producto con unidades pistoleadas)
+    &_lotes_tr > td { padding-top: 0 !important; background: #fafafa; }
+    &_lotes {
+        background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: .6rem .8rem; margin: .1rem 0 .4rem;
+        display: flex; flex-direction: column; gap: .4rem;
+        &_cab { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; font-size: .88rem; }
+        &_estado { font-size: .8rem; font-weight: 600; padding: .15rem .55rem; border-radius: 999px;
+            &.ok { background: #e8f5e9; color: #166534; }
+            &.pend { background: #fff7e6; color: #9a5b00; }
+            &.err { background: #fdecea; color: #b71c1c; } }
+        &_fila { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap;
+            input { padding: .35rem .5rem; border: 1px solid #d0d0d0; border-radius: 6px; font-size: .9rem; box-sizing: border-box;
+                &:focus { outline: none; border-color: #007f96; box-shadow: 0 0 0 3px rgba(0, 127, 150, .15); } }
+            .lote { width: 150px; text-transform: uppercase; }
+            .vto { width: 100px; text-align: center; }
+            .cant { width: 70px; text-align: center; } }
+        &_venc { background: #fdecea !important; color: #b71c1c !important; }
+        &_quitar { width: 28px; height: 28px; border-radius: 6px; border: 1px solid #d0d0d0; background: #fff; color: #6b7280; font-size: 1.1rem; line-height: 1; cursor: pointer;
+            &:hover { color: #b71c1c; border-color: #b71c1c; } }
+        &_pie { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap;
+            .sbs_btn { margin-left: 0; padding: .3rem .7rem; font-size: .82rem; } }
+        &_sug { border: 1px dashed #007f96; background: #f3fafb; color: #0f5b6b; border-radius: 999px; padding: .25rem .65rem; font-size: .8rem; cursor: pointer;
+            &:hover { background: #e3f3f6; } }
+        &_link { background: none; border: 0; color: #007f96; font-size: .8rem; text-decoration: underline; cursor: pointer; padding: .2rem .3rem; }
+        // Vista del depósito: lotes que informó la sucursal, debajo del nombre del producto
+        &_ro { display: flex; flex-wrap: wrap; gap: .25rem .9rem; margin-top: .25rem; font-size: .8rem; color: #4b5563;
+            b { color: #1f2937; } }
+    }
+}
