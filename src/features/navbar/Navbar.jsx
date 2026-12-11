@@ -6,6 +6,7 @@ import { API_URL } from "../../config/api";
 import logo from "../../assets/logo.png";
 import { FaSearch, FaShoppingCart, FaSignOutAlt, FaUserShield, FaKey, FaStore, FaUsers, FaWarehouse, FaFileImport, FaClipboardList, FaHandshake, FaBoxOpen } from "react-icons/fa";
 import ModalSeleccionSucursal from "../../components/ui/ModalSeleccionSucursal";
+import useSobrestockHabilitado from "../sobrestock/useSobrestockHabilitado";
 
 export default function Navbar() {
     const { usuario, logout, authFetch } = useAuth();
@@ -19,11 +20,12 @@ export default function Navbar() {
         sessionStorage.getItem("sucursalReponer") || ""
     );
     const navigate = useNavigate();
+    const sobrestockHabilitado = useSobrestockHabilitado();   // sucursales: según SOBRESTOCK_SUCURSALES del back
 
     // Aviso de solicitudes de devolución (Sobrestock) pendientes: solo sucursales. Se consulta al entrar y cada 90 s,
     // y de inmediato cuando la pantalla de Sobrestock cierra una solicitud ("sobrestock:actualizar").
     useEffect(() => {
-        if (usuario?.rol !== "sucursal") { setPendientes(0); return undefined; }
+        if (usuario?.rol !== "sucursal" || sobrestockHabilitado !== true) { setPendientes(0); return undefined; }
         let vivo = true;
         const consultar = async () => {
             try {
@@ -42,7 +44,7 @@ export default function Navbar() {
         const t = setInterval(consultar, 90000);
         window.addEventListener("sobrestock:actualizar", consultar);
         return () => { vivo = false; clearInterval(t); window.removeEventListener("sobrestock:actualizar", consultar); };
-    }, [usuario?.rol]);
+    }, [usuario?.rol, sobrestockHabilitado]);
 
     // 🔧 Links según el rol del usuario
     const getLinks = () => {
@@ -89,7 +91,8 @@ export default function Navbar() {
         return "/buscador"; // sucursal por defecto
     };
 
-    const links = getLinks();
+    // Sobrestock solo si está habilitado (mientras consulta tampoco se muestra, para que no aparezca y desaparezca)
+    const links = getLinks().filter((l) => l.to !== "/sobrestock" || sobrestockHabilitado === true);
 
     const handleSelectSucursal = (codigo) => {
         setSucursalSeleccionada(codigo);
