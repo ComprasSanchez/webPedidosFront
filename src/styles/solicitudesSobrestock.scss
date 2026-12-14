@@ -112,4 +112,12 @@
         &_ro { display: flex; flex-wrap: wrap; gap: .25rem .9rem; margin-top: .25rem; font-size: .8rem; color: #4b5563;
             b { color: #1f2937; } }
     }
+
+    // Recepción del depósito: unidades recibidas de cada lote (un renglón por lote, con su propio − / cantidad / +)
+    &_lotes_rec { display: flex; flex-direction: column; gap: .35rem; align-items: flex-end; }
+    &_lote_rec { display: flex; align-items: center; justify-content: flex-end; gap: .6rem; flex-wrap: wrap;
+        .sol_cant { margin: 0; } }
+    &_lote_txt { font-size: .8rem; color: #4b5563; text-align: right;
+        b { color: #1f2937; } }
+    &_lote_total { font-size: .8rem; color: #4b5563; border-top: 1px dashed #d5d5d5; padding-top: .2rem; width: 100%; text-align: right; }
 }
