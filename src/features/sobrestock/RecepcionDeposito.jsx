@@ -255,31 +255,34 @@ function RecibirEnvio({ id, onVolver, onTerminada }) {
                                     </td>
                                     <td className="n"><b>{i.cantidadEnviada}</b></td>
                                     <td className="n">
-                                        {i.estacion && <div className="sol_estacion" title="Estación de preparación del depósito: dónde se guarda este producto">📍 {i.estacion}</div>}
-                                        {i.lotes?.length > 0 ? (
-                                            <div className="sol_lotes_rec" title="Lote y vencimiento que informó la sucursal: contá cuántas unidades llegaron de cada uno">
-                                                {i.lotes.map((l) => {
-                                                    const c = porLote[l.id] || 0;
-                                                    return (
-                                                        <div key={l.id} className="sol_lote_rec">
-                                                            <span className="sol_lote_txt">Lote <b>{l.lote}</b> · vto {vtoAMesAnio(l.vencimiento)} · de {num(l.cantidad)}</span>
-                                                            <div className="sol_cant">
-                                                                <button type="button" onClick={() => fijarLote(l, c - 1)} disabled={c <= 0}>−</button>
-                                                                <input type="number" min="0" max={l.cantidad} value={c} onChange={(e) => fijarLote(l, e.target.value)} aria-label={`Unidades recibidas del lote ${l.lote}`} />
-                                                                <button type="button" onClick={() => fijarLote(l, c + 1)} disabled={c >= l.cantidad}>+</button>
+                                        {/* Estación de preparación a la izquierda, al costado del lote (o del contador si el producto no tiene lote) */}
+                                        <div className="sol_rec_celda">
+                                            {i.estacion && <div title="Estación de preparación del depósito: dónde se guarda este producto"> Estación <b className="sol_estacion"> {i.estacion}</b> ·</div>}
+                                            {i.lotes?.length > 0 ? (
+                                                <div className="sol_lotes_rec" title="Lote y vencimiento que informó la sucursal: contá cuántas unidades llegaron de cada uno">
+                                                    {i.lotes.map((l) => {
+                                                        const c = porLote[l.id] || 0;
+                                                        return (
+                                                            <div key={l.id} className="sol_lote_rec">
+                                                                <span className="sol_lote_txt">Lote <b>{l.lote}</b> · vto {vtoAMesAnio(l.vencimiento)} · de {num(l.cantidad)}</span>
+                                                                <div className="sol_cant">
+                                                                    <button type="button" onClick={() => fijarLote(l, c - 1)} disabled={c <= 0}>−</button>
+                                                                    <input type="number" min="0" max={l.cantidad} value={c} onChange={(e) => fijarLote(l, e.target.value)} aria-label={`Unidades recibidas del lote ${l.lote}`} />
+                                                                    <button type="button" onClick={() => fijarLote(l, c + 1)} disabled={c >= l.cantidad}>+</button>
+                                                                </div>
                                                             </div>
-                                                        </div>
-                                                    );
-                                                })}
-                                                {i.lotes.length > 1 && <div className="sol_lote_total">Total: <b>{num(p)}</b> de {num(i.cantidadEnviada)}</div>}
-                                            </div>
-                                        ) : (
-                                            <div className="sol_cant">
-                                                <button type="button" onClick={() => fijar(i, p - 1)} disabled={p <= 0}>−</button>
-                                                <input type="number" min="0" max={i.cantidadEnviada} value={p} onChange={(e) => fijar(i, e.target.value)} />
-                                                <button type="button" onClick={() => fijar(i, p + 1)} disabled={completa}>+</button>
-                                            </div>
-                                        )}
+                                                        );
+                                                    })}
+                                                    {i.lotes.length > 1 && <div className="sol_lote_total">Total: <b>{num(p)}</b> de {num(i.cantidadEnviada)}</div>}
+                                                </div>
+                                            ) : (
+                                                <div className="sol_cant">
+                                                    <button type="button" onClick={() => fijar(i, p - 1)} disabled={p <= 0}>−</button>
+                                                    <input type="number" min="0" max={i.cantidadEnviada} value={p} onChange={(e) => fijar(i, e.target.value)} />
+                                                    <button type="button" onClick={() => fijar(i, p + 1)} disabled={completa}>+</button>
+                                                </div>
+                                            )}
+                                        </div>
                                     </td>
                                     <td>
                                         {completa ? <span className="sol_check">Completo</span> : (
