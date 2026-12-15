@@ -255,6 +255,7 @@ function RecibirEnvio({ id, onVolver, onTerminada }) {
                                     </td>
                                     <td className="n"><b>{i.cantidadEnviada}</b></td>
                                     <td className="n">
+                                        {i.estacion && <div className="sol_estacion" title="Estación de preparación del depósito: dónde se guarda este producto">📍 {i.estacion}</div>}
                                         {i.lotes?.length > 0 ? (
                                             <div className="sol_lotes_rec" title="Lote y vencimiento que informó la sucursal: contá cuántas unidades llegaron de cada uno">
                                                 {i.lotes.map((l) => {

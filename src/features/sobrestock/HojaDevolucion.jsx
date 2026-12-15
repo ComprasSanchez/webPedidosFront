@@ -89,7 +89,7 @@ export default function HojaDevolucion({ datos, onListo }) {
 
             <table className="hdv_tabla">
                 <thead>
-                    <tr><th className="cod">Código</th><th>Producto</th><th className="lote">Lote</th><th className="vto">Vto.</th><th className="n">Total</th><th className="chk">Control</th></tr>
+                    <tr><th className="cod">Código</th><th>Producto</th><th className="est">Estación</th><th className="lote">Lote</th><th className="vto">Vto.</th><th className="n">Total</th><th className="chk">Control</th></tr>
                 </thead>
                 <tbody>
                     {datos.productos.map((p) => {
@@ -100,6 +100,7 @@ export default function HojaDevolucion({ datos, onListo }) {
                             <tr key={p.idProducto}>
                                 <td className="cod">{p.idProducto}</td>
                                 <td>{p.producto}</td>
+                                <td className="est">{p.estacion || "—"}</td>
                                 <td className="lote">
                                     {partes.map((l) => (
                                         <div key={`${l.lote}|${l.vencimiento}`}>{l.lote}{varios && <span className="lc"> · {l.cantidad} u.</span>}</div>
