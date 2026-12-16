@@ -308,6 +308,10 @@
         }
     }
 
+    // Atajo para dejar pendiente lo que no se alcanzó a armar
+    &_pendiente_atajo { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: .6rem .9rem; margin: .6rem 0; font-size: .88rem; color: #374151;
+        .sbs_btn { white-space: nowrap; } }
+
     // Estación de preparación (zona del depósito donde se guarda el producto): va primero, arriba de lote y vencimiento
     &_rec_celda {
         display: flex;

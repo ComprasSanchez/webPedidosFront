@@ -11,7 +11,10 @@ import BuscarPorNombre from "./BuscarPorNombre";
 import LotesLinea from "./LotesLinea";
 import "../../styles/solicitudesSobrestock.scss";
 
-const MOTIVOS = ["No tengo stock físico", "No lo encontré", "Producto vencido o en mal estado", "Otro"];
+// "Queda pendiente": no es un motivo para descartar lo que falta, es dejarlo pendiente. El servidor crea una solicitud nueva con
+// el resto, así la sucursal puede mandar de a poco y terminar después.
+const MOTIVO_PENDIENTE = "Queda pendiente";
+const MOTIVOS = [MOTIVO_PENDIENTE, "No tengo stock físico", "No lo encontré", "Producto vencido o en mal estado", "Otro"];
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Armado de UNA solicitud
@@ -129,6 +132,15 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
         return m.tipo === "Otro" ? (m.texto || "").trim() : m.tipo;
     };
     const faltaMotivo = incompletas.filter((i) => !textoMotivo(i));
+    const esPendiente = (i) => motivo[i.id]?.tipo === MOTIVO_PENDIENTE && (pist[i.id] || 0) < i.cantidadSolicitada;
+    const pendientes = incompletas.filter(esPendiente);
+    const unidPendientes = pendientes.reduce((s, i) => s + (i.cantidadSolicitada - (pist[i.id] || 0)), 0);
+    // Atajo: lo que quedó sin armar y todavía no tiene motivo pasa a pendiente de una sola vez (no pisa los motivos ya elegidos)
+    const dejarPendienteLoQueFalta = () => setMotivo((prev) => {
+        const n = { ...prev };
+        faltaMotivo.forEach((i) => { n[i.id] = { tipo: MOTIVO_PENDIENTE }; });
+        return n;
+    });
 
     // Lote y vencimiento: solo de lo que se manda y de los productos que lo exigen. Arranca con una fila vacía: los lotes que
     // sugiere Compras NO se cargan solos, la sucursal tiene que elegir uno (o escribirlo) mirando la caja.
@@ -161,12 +173,15 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
             lotesPorItem.set(i.id, v.lotes);
         }
         const sinNada = totEnviar === 0;
+        // Dejar algo pendiente solo tiene sentido si sale algo ahora: si no se armó nada, la solicitud simplemente sigue pendiente
+        if (sinNada && pendientes.length) { toast.error("Todavía no armaste nada para mandar: la solicitud sigue pendiente. Pistoleá lo que tengas y dejá el resto pendiente."); return; }
+        const avisoPend = pendientes.length ? `\nQuedan pendientes ${num(unidPendientes)} u. de ${pendientes.length} producto${pendientes.length > 1 ? "s" : ""}: te van a quedar en una solicitud nueva para armar después.` : "";
         const avisoRet = totRet > 0 ? `\n${num(totRet)} u. NO se mandan porque vencen en menos de ${vtoMeses} meses: dejalas en la sucursal (quedan registradas).` : "";
         const msg = sinNada
             ? (totPist === 0
                 ? "No pistoleaste ningún producto: la solicitud se va a cerrar SIN envío. ¿Confirmás?"
                 : `Todo lo que pistoleaste vence en menos de ${vtoMeses} meses: la solicitud se va a cerrar SIN envío.${avisoRet}\n¿Confirmás?`)
-            : `¿Confirmás el envío de ${num(totEnviar)} de ${num(totSolic)} unidades al depósito?${avisoRet}${incompletas.length ? `\nHay ${incompletas.length} producto(s) con menos de lo pedido.` : ""}`;
+            : `¿Confirmás el envío de ${num(totEnviar)} de ${num(totSolic)} unidades al depósito?${avisoRet}${avisoPend}${incompletas.length - pendientes.length > 0 ? `\nHay ${incompletas.length - pendientes.length} producto(s) con menos de lo pedido.` : ""}`;
         if (!window.confirm(msg)) return;
         setEnviando(true);
         try {
@@ -175,13 +190,18 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     observaciones: obs.trim() || undefined,
-                    items: items.map((i) => ({ id: i.id, cantidad: pist[i.id] || 0, motivo: textoMotivo(i) || undefined, lotes: lotesPorItem.get(i.id) })),
+                    items: items.map((i) => {
+                        const pendiente = esPendiente(i);
+                        return { id: i.id, cantidad: pist[i.id] || 0, pendiente: pendiente || undefined, motivo: pendiente ? undefined : (textoMotivo(i) || undefined), lotes: lotesPorItem.get(i.id) };
+                    }),
                 }),
             });
             const j = await r.json();
             if (!r.ok) throw new Error(j.error || "Error");
             try { sessionStorage.removeItem(clave); } catch { /* noop */ }
-            toast.success(j.estado === "enviado" ? "Envío registrado. Imprimí la hoja y mandala con la mercadería al depósito." : "Solicitud cerrada sin envío.");
+            toast.success(j.estado === "enviado"
+                ? `Envío registrado. Imprimí la hoja y mandala con la mercadería al depósito.${j.pendiente ? ` Lo que falta quedó pendiente en la solicitud #${j.pendiente.envioId}.` : ""}`
+                : "Solicitud cerrada sin envío.");
             window.dispatchEvent(new Event("sobrestock:actualizar"));
             onTerminada(j);
         } catch (e) {
@@ -228,6 +248,16 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
                 {totRet > 0 && <div className="sol_kpi_ret"><span>No se mandan (vto. &lt; {vtoMeses} meses)</span><b>{num(totRet)}</b><small> u.</small></div>}
                 <div className="sol_barra"><i style={{ width: `${totSolic ? Math.min(100, (100 * totPist) / totSolic) : 0}%` }} /></div>
             </div>
+
+            {faltaMotivo.length > 0 && (
+                <div className="sol_pendiente_atajo">
+                    <span>Te faltan <b>{faltaMotivo.length}</b> producto{faltaMotivo.length > 1 ? "s" : ""} por completar o justificar. ¿No te dio el tiempo? Mandá lo que ya armaste y dejá el resto para después.</span>
+                    <button type="button" className="sbs_btn sbs_btn--sec" onClick={dejarPendienteLoQueFalta}>Dejar pendiente lo que falta</button>
+                </div>
+            )}
+            {pendientes.length > 0 && (
+                <div className="sol_nota">🕓 Quedan pendientes <b>{num(unidPendientes)}</b> u. de {pendientes.length} producto{pendientes.length > 1 ? "s" : ""}: al confirmar se crea una solicitud nueva con ese resto para armarlo después.</div>
+            )}
 
             <div className="sbs_tabla_wrap">
                 <table className="sbs_tabla sol_tabla">
