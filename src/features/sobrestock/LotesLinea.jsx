@@ -3,12 +3,14 @@
 // del depósito en Quantio) como botones para elegir: no se cargan solos, la sucursal tiene que elegir uno (o escribirlo) mirando
 // la caja, y las cantidades tienen que sumar lo que manda.
 import { useRef } from "react";
-import { estaVencido, filaVacia, formatearVtoTipeado, parseVto, sumaFilas, validarFilas, vtoAMesAnio } from "./lotes";
+import { esRetenido, estaVencido, fechaCorta, filaVacia, formatearVtoTipeado, parseVto, sumaFilas, unidadesRetenidas, validarFilas, vtoAMesAnio } from "./lotes";
 
 // buscarVencimiento(idProducto, lote) -> Promise<"YYYY-MM-DD" | null>: busca el lote en Quantio (lo pasa SolicitudesSucursal)
-export default function LotesLinea({ item, cantidad, filas, onCambiar, buscarVencimiento }) {
+// vtoMinimo: "YYYY-MM-DD" desde el que se puede mandar (lo calcula el servidor). Las filas que vencen antes no se mandan.
+export default function LotesLinea({ item, cantidad, filas, onCambiar, buscarVencimiento, vtoMinimo, vtoMinimoMeses = 2 }) {
     const sugeridos = item.lotesSugeridos || [];
     const asignadas = sumaFilas(filas);
+    const retenidas = unidadesRetenidas(filas, vtoMinimo);
     const falta = cantidad - asignadas;
     const v = validarFilas(filas, cantidad);
 
@@ -60,6 +62,12 @@ export default function LotesLinea({ item, cantidad, filas, onCambiar, buscarVen
                 <b>Lote y vencimiento</b>
                 {estado}
             </div>
+            {retenidas > 0 && (
+                <div className="sol_lotes_aviso">
+                    <b>{retenidas} u. no se mandan</b>: vencen en menos de {vtoMinimoMeses} meses (antes del {fechaCorta(vtoMinimo)}).
+                    Separalas y dejalas en la sucursal: quedan registradas.
+                </div>
+            )}
             {!sugeridos.length && (
                 <div className="sol_meta">No hay datos de lote de este producto: escribilos como figuran en la caja.</div>
             )}
@@ -69,8 +77,9 @@ export default function LotesLinea({ item, cantidad, filas, onCambiar, buscarVen
 
             {filas.map((f, k) => {
                 const iso = parseVto(f.vto);
+                const retenida = esRetenido(iso, vtoMinimo);
                 return (
-                    <div className="sol_lotes_fila" key={k}>
+                    <div className={`sol_lotes_fila${retenida ? " sol_lotes_fila--ret" : ""}`} key={k}>
                         <input type="text" className="lote" placeholder="Lote" maxLength={40} value={f.lote} aria-label="Lote"
                             onChange={(e) => cambiarFila(k, { lote: e.target.value })} onBlur={() => completarVto(k)} />
                         <input type="text" className="vto" placeholder="MM/AAAA" inputMode="numeric" maxLength={7} value={f.vto} aria-label="Vencimiento (mes y año)"
@@ -80,6 +89,7 @@ export default function LotesLinea({ item, cantidad, filas, onCambiar, buscarVen
                         <span className="sol_meta">u.</span>
                         {f.vtoAuto && <small className="sbs_tag" title="Vencimiento completado según el lote, verificá que coincida con la caja">vto completado</small>}
                         {iso && estaVencido(iso) && <small className="sbs_tag sol_lotes_venc">vencido</small>}
+                        {retenida && <small className="sbs_tag sol_lotes_venc">No se manda: vence en menos de {vtoMinimoMeses} meses</small>}
                         <button type="button" className="sol_lotes_quitar" onClick={() => quitar(k)} title="Quitar este lote" aria-label="Quitar este lote">×</button>
                     </div>
                 );

@@ -9,7 +9,7 @@ import Modal from "../../components/ui/Modal";
 import useSobrestockHabilitado from "./useSobrestockHabilitado";
 import "../../styles/novedadSobrestock.scss";
 
-const VERSION = "v3";   // al subirla, el pop up se abre de nuevo una vez por usuario (v3: se suma el paso de lote y vencimiento)
+const VERSION = "v4";   // al subirla, el pop up se abre de nuevo una vez por usuario (v4: vencimiento mínimo de 2 meses y hoja impresa)
 
 const PASOS = [
     {
@@ -34,12 +34,18 @@ const PASOS = [
         texto: <>Debajo de cada producto que pistoleás aparece el bloque <b>Lote y vencimiento</b>. Escribí el lote como figura en la caja y el vencimiento con mes y año (por ejemplo <b>08/2028</b>). Si hay cajas de distintos lotes, tocá <b>+ Agregar otro lote</b> y repartí las unidades: tienen que sumar lo que pistoleaste. Los botones con lote y vencimiento son sugerencias: tocá el que coincide con la caja. Si el sistema completa el vencimiento solo, verificá que sea el de la caja.</>,
     },
     {
+        titulo: "Lo que vence en menos de 2 meses NO se manda",
+        destacado: true,
+        fijo: <div className="nov_ruta"><span>Si un lote vence en menos de 2 meses, se marca en rojo y no se envía</span></div>,
+        texto: <>Pistolealo y cargá su lote igual: el sistema lo descuenta de lo que mandás y lo deja registrado con el motivo. Separá esas unidades y dejalas en la sucursal.</>,
+    },
+    {
         titulo: "Si no podés mandar todo, indicá el motivo",
         texto: <>Puede ser que no tengas el stock físico, que no lo encuentres o que esté vencido. Elegí el motivo en cada línea. No se puede mandar más de lo pedido.</>,
     },
     {
         titulo: "Confirmá y mandá al depósito",
-        texto: <>Tocá <b>Confirmar envío</b>. No te deja confirmar si a algún producto le falta el lote o el vencimiento, o si las unidades de los lotes no suman lo que pistoleaste. Después llevá la mercadería al depósito: ellos ven el lote y vencimiento que cargaste, la controlan escaneando cada producto y confirman la recepción en el sistema.</>,
+        texto: <>Tocá <b>Confirmar envío</b>. No te deja confirmar si a algún producto le falta el lote o el vencimiento, o si las unidades de los lotes no suman lo que pistoleaste. Después <b>imprimí la hoja</b> (botón <b>Imprimir hoja</b> en <b>Envíos al depósito</b>) y mandala con la mercadería al depósito: ellos ven el lote y vencimiento que cargaste, la controlan escaneando cada producto y confirman la recepción en el sistema.</>,
     },
 ];
 

@@ -7,6 +7,7 @@ import { useAuth } from "../../context/AuthContext";
 import { GuiaSobrestock } from "./NovedadSobrestock";
 import SolicitudesSucursal from "./SolicitudesSucursal";
 import RecepcionDeposito from "./RecepcionDeposito";
+import HojaDevolucion from "./HojaDevolucion";
 import "../../styles/sobrestock.scss";
 
 const pesos = (n) => Number(n || 0).toLocaleString("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
@@ -146,6 +147,13 @@ export default function Sobrestock() {
     const [minUnid, setMinUnid] = useState(0);   // mostrar solo renglones con al menos N unidades para devolver
     const [cargandoFiltros, setCargandoFiltros] = useState(true);
     const [guia, setGuia] = useState(false);
+    // Hoja impresa: envíos elegidos para imprimir juntos (misma sucursal), datos de la hoja mientras se imprime y el envío
+    // recién armado (para ofrecer imprimirlo apenas se confirma)
+    const [selImp, setSelImp] = useState([]);
+    const [hoja, setHoja] = useState(null);
+    const [preparando, setPreparando] = useState(false);
+    const [pedirBultos, setPedirBultos] = useState(null);   // { ids, valor }: pregunta de cuántos bultos lleva la hoja antes de imprimirla
+    const [recien, setRecien] = useState(null);
 
     useEffect(() => {
         if (esSucursal) return;
@@ -270,6 +278,58 @@ export default function Sobrestock() {
         URL.revokeObjectURL(a.href);
     };
 
+    const imprimible = (e) => e.estado === "enviado" || e.estado === "recibido";
+
+    // Elegir envíos para una misma hoja: solo de UNA sucursal (el servidor también lo controla)
+    const alternarImp = (e) => {
+        if (selImp.includes(e.id)) { setSelImp(selImp.filter((x) => x !== e.id)); return; }
+        const otro = envios.find((x) => selImp.includes(x.id) && x.sucursal_codigo !== e.sucursal_codigo);
+        if (otro) { toast.error("Solo se pueden imprimir juntos envíos de la misma sucursal"); return; }
+        setSelImp([...selImp, e.id]);
+    };
+
+    // Imprime la hoja. Si todos los envíos elegidos siguen en camino se pide la cantidad de BULTOS (un bulto puede llevar varios envíos)
+    // y se registra la hoja; si alguno ya fue recibido, se reimprime tal como salió.
+    const imprimir = (ids) => {
+        if (!ids.length) return;
+        const elegidosImp = envios.filter((e) => ids.includes(e.id));
+        if (elegidosImp.length && elegidosImp.every((e) => e.estado === "enviado")) {
+            const hojas = [...new Set(elegidosImp.map((e) => e.bultos_id))];
+            const previo = hojas.length === 1 && hojas[0] != null ? elegidosImp[0].bultos_enviados : null;
+            setPedirBultos({ ids, valor: previo != null ? String(previo) : "" });
+            return;
+        }
+        abrirHoja(ids);
+    };
+
+    const abrirHoja = async (ids, bultos) => {
+        setPreparando(true);
+        try {
+            const r = bultos == null
+                ? await authFetch(`${API_URL}/api/sobrestock/envios/imprimir?ids=${ids.join(",")}`)
+                : await authFetch(`${API_URL}/api/sobrestock/envios/hoja`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ ids, bultos }),
+                });
+            const j = await r.json();
+            if (!r.ok) throw new Error(j.error || "No se pudo armar la hoja");
+            setPedirBultos(null);
+            setHoja(j);   // HojaDevolucion abre el diálogo de impresión
+            cargarEnvios();
+        } catch (e) {
+            toast.error(e.message);
+        } finally {
+            setPreparando(false);
+        }
+    };
+
+    const confirmarBultos = () => {
+        const n = Number(pedirBultos?.valor);
+        if (!Number.isInteger(n) || n < 1 || n > 999) { toast.error("Indicá cuántos bultos lleva la hoja (al menos 1)"); return; }
+        abrirHoja(pedirBultos.ids, n);
+    };
+
     const cancelar = async (id) => {
         if (!window.confirm(`¿Cancelar el envío #${id}?`)) return;
         const r = await authFetch(`${API_URL}/api/sobrestock/envios/${id}/cancelar`, { method: "POST" });
@@ -305,7 +365,12 @@ export default function Sobrestock() {
                 </div>
             )}
 
-            {tab === "solicitudes" && esSucursal && <SolicitudesSucursal onIrAEnvios={() => setTab("envios")} />}
+            {tab === "solicitudes" && esSucursal && (
+                <SolicitudesSucursal onIrAEnvios={(r) => {
+                    setTab("envios");
+                    if (r?.estado === "enviado") { setRecien(r.id); setSelImp([r.id]); }
+                }} />
+            )}
             {tab === "recepcion" && puedeRecibir && <RecepcionDeposito onIrAEnvios={() => setTab("envios")} />}
 
             {tab === "informe" && (
@@ -417,16 +482,56 @@ export default function Sobrestock() {
                 </>
             )}
 
+            {tab === "envios" && recien && (
+                <div className="sbs_aviso_imp">
+                    <span>✔ Envío <b>#{recien}</b> registrado. Imprimí la hoja y mandala con la mercadería al depósito.</span>
+                    <button type="button" className="sbs_btn" disabled={preparando} onClick={() => imprimir([recien])}>Imprimir hoja</button>
+                    <button type="button" className="sbs_btn sbs_btn--sec" onClick={() => setRecien(null)}>Cerrar</button>
+                </div>
+            )}
+
+            {tab === "envios" && (
+                <div className="sbs_barra_imp">
+                    <span className="sbs_meta">Marcá los envíos que van juntos al depósito y sacá una sola hoja.</span>
+                    {selImp.length > 0 && <button type="button" className="sbs_btn sbs_btn--sec" onClick={() => setSelImp([])}>Limpiar</button>}
+                    <button type="button" className="sbs_btn" disabled={!selImp.length || preparando} onClick={() => imprimir(selImp)}>
+                        {preparando ? "Preparando…" : `Imprimir hoja${selImp.length ? ` (${selImp.length})` : ""}`}
+                    </button>
+                </div>
+            )}
+
+            {tab === "envios" && pedirBultos && (
+                <div className="sbs_aviso_imp sol_bultos_pregunta">
+                    <span>
+                        Hoja con {pedirBultos.ids.length > 1 ? `${pedirBultos.ids.length} envíos` : `el envío #${pedirBultos.ids[0]}`}: ¿cuántos <b>bultos</b> lleva en total?
+                        {pedirBultos.ids.length > 1 && <small> (un bulto puede traer varios envíos)</small>}
+                    </span>
+                    <label className="sol_bultos" htmlFor="sbs_bultos_hoja">
+                        <input id="sbs_bultos_hoja" type="number" min="1" max="999" inputMode="numeric" autoFocus value={pedirBultos.valor}
+                            onChange={(ev) => setPedirBultos({ ...pedirBultos, valor: ev.target.value.replace(/\D/g, "").slice(0, 3) })}
+                            onKeyDown={(ev) => { if (ev.key === "Enter") { ev.preventDefault(); confirmarBultos(); } }} placeholder="Nº" />
+                    </label>
+                    <button type="button" className="sbs_btn" disabled={preparando} onClick={confirmarBultos}>{preparando ? "Preparando…" : "Imprimir hoja"}</button>
+                    <button type="button" className="sbs_btn sbs_btn--sec" disabled={preparando} onClick={() => setPedirBultos(null)}>Cancelar</button>
+                </div>
+            )}
+
             {tab === "envios" && (
                 <div className="sbs_tabla_wrap">
                     <table className="sbs_tabla">
                         <thead>
-                            <tr><th>#</th><th>Sucursal</th><th>Fecha</th><th>Estado</th><th className="n">Líneas</th><th className="n">Unidades</th><th className="n">Costo</th><th></th></tr>
+                            <tr><th className="sbs_col_imp" title="Elegir para la hoja impresa">🖨</th><th>#</th><th>Sucursal</th><th>Fecha</th><th>Estado</th><th className="n">Líneas</th><th className="n">Unidades</th><th className="n">Costo</th><th></th></tr>
                         </thead>
                         <tbody>
                             {envios.map(e => (
                                 <Fragment key={e.id}>
                                     <tr className="clic" onClick={() => setAbierto(abierto === e.id ? null : e.id)}>
+                                        <td className="sbs_col_imp" onClick={ev => ev.stopPropagation()}>
+                                            {imprimible(e) && (
+                                                <input type="checkbox" checked={selImp.includes(e.id)} onChange={() => alternarImp(e)}
+                                                    aria-label={`Incluir el envío ${e.id} en la hoja impresa`} />
+                                            )}
+                                        </td>
                                         <td>{e.id}</td><td>{e.sucursal_codigo}</td><td>{fecha(e.created_at)}</td>
                                         <td><span className={`sbs_estado sbs_estado--${e.estado}`}>{ESTADOS[e.estado] || e.estado}</span></td>
                                         <td className="n">{e.total_renglones}</td><td className="n">{num(e.total_unidades)}</td><td className="n">{pesos(e.total_costo)}</td>
@@ -437,7 +542,7 @@ export default function Sobrestock() {
                                         </td>
                                     </tr>
                                     {abierto === e.id && (
-                                        <tr key={`d${e.id}`} className="detalle"><td colSpan="8">
+                                        <tr key={`d${e.id}`} className="detalle"><td colSpan="9">
                                             <table className="sbs_tabla sbs_tabla--int">
                                                 <thead><tr><th>Producto</th><th className="n">Pedido</th><th className="n">Enviado</th><th className="n">Recibido</th><th>Motivo si fue menos</th></tr></thead>
                                                 <tbody>{e.items.map(d => (
@@ -453,16 +558,23 @@ export default function Sobrestock() {
                                                     </tr>
                                                 ))}</tbody>
                                             </table>
+                                            {e.bultos_id != null && e.bultos_enviados != null && (
+                                                <div className={`sbs_nota_rec${e.bultos_recibidos != null && e.bultos_recibidos !== e.bultos_enviados ? " dif" : ""}`}>
+                                                    📦 Hoja Nº {e.bultos_id} · bultos: enviados {e.bultos_enviados}{e.bultos_recibidos != null ? ` · recibidos ${e.bultos_recibidos}` : ""}
+                                                    {envios.filter((x) => x.bultos_id === e.bultos_id && x.id !== e.id).length > 0 && ` · comparte hoja con ${envios.filter((x) => x.bultos_id === e.bultos_id && x.id !== e.id).map((x) => `#${x.id}`).join(", ")}`}
+                                                </div>
+                                            )}
                                             {e.observaciones_recepcion && <div className="sbs_nota_rec">💬 Depósito: {e.observaciones_recepcion}</div>}
                                         </td></tr>
                                     )}
                                 </Fragment>
                             ))}
-                            {!envios.length && <tr><td colSpan="8" className="vacio">Todavía no hay envíos.</td></tr>}
+                            {!envios.length && <tr><td colSpan="9" className="vacio">Todavía no hay envíos.</td></tr>}
                         </tbody>
                     </table>
                 </div>
             )}
+            {hoja && <HojaDevolucion datos={hoja} onListo={() => setHoja(null)} />}
         </div>
     );
 }
