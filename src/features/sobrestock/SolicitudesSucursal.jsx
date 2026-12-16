@@ -10,6 +10,7 @@ import {
     filaVacia, unidadesRetenidas, validarFilas, parseVto, formatearVtoTipeado, vtoAMesAnio,
     sumarUnidad, ajustarUnidades, faseDe, ponerLote, ponerVto, loteAnterior, repetirLoteAnterior,
 } from "./lotes";
+import Modal from "../../components/ui/Modal";
 import BuscarPorNombre from "./BuscarPorNombre";
 import LotesLinea from "./LotesLinea";
 import "../../styles/solicitudesSobrestock.scss";
@@ -32,14 +33,18 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
     const [motivo, setMotivo] = useState({});    // itemId -> { tipo, texto }
     const [lotesEdit, setLotesEdit] = useState({}); // itemId -> filas de lote que la sucursal cargó (si no cargó, una fila vacía)
     const [codigo, setCodigo] = useState("");
+    const [codigoVto, setCodigoVto] = useState("");   // vencimiento tipeado (segundo campo, a la derecha del lote)
     const [ultimo, setUltimo] = useState(null);  // { ok, texto } resultado del último pistoleo
     const [obs, setObs] = useState("");
     const [enviando, setEnviando] = useState(false);
     const [resaltado, setResaltado] = useState(null);
     const [filtro, setFiltro] = useState("");    // búsqueda por nombre (productos sin código o con código ilegible)
     const entrada = useRef(null);
+    const entradaVto = useRef(null);
     // Qué se está pidiendo en el campo único: null = código de barras; { itemId, fase: "lote" | "vto", completando }
     const [modo, setModo] = useState(null);
+    const [modalFalta, setModalFalta] = useState(false);       // aviso al confirmar: hay productos sin completar ni justificar
+    const [seguirConfirmando, setSeguirConfirmando] = useState(false);
     // Espejos de estado: el lector escupe códigos muy rápido y cada uno tiene que ver lo que dejó el anterior
     const ultimoRef = useRef(null);   // id del último producto pistoleado (mismo código seguido = otra unidad del mismo lote)
     const pistRef = useRef({});
@@ -93,7 +98,8 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
         return m;
     }, [sol]);
 
-    const enfocar = () => setTimeout(() => entrada.current?.focus(), 0);
+    const faseRef = useRef(null);   // paso actual del campo (para devolver el cursor al campo que corresponde)
+    const enfocar = () => setTimeout(() => (faseRef.current === "vto" ? entradaVto : entrada).current?.focus(), 0);
 
     // Suma una unidad de un producto (viene del pistoleo o de la búsqueda por nombre)
     const aplicarFilas = (it, filas) => {
@@ -172,7 +178,7 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
             const sig = pendientesLote(it.id)[0];
             if (!sig) return null;
             setResaltado(sig.id);
-            setTimeout(() => document.getElementById(`sbs_fila_${sig.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
+            setTimeout(() => document.getElementById(`sbs_fila_${sig.id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 50);
             return { itemId: sig.id, fase: faseDe(filasRef(sig)), completando: true };
         });
     };
@@ -233,6 +239,16 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
         } else cargarVto(it, t);
     };
 
+    // Tocar una fila de la lista: pasa a ser el producto en curso y, si le falta lote o vencimiento, el campo lo pide
+    const elegirDeLista = (i) => {
+        setResaltado(i.id);
+        ultimoRef.current = null;
+        const fase = i.requiereLote && (pistRef.current[i.id] || 0) > 0 ? faseDe(filasRef(i)) : null;
+        setModo(fase ? { itemId: i.id, fase } : null);
+        setCodigo("");
+        enfocar();
+    };
+
     // Recorre uno por uno los productos que quedaron sin lote/vto
     const completarLotes = () => {
         const lista = pendientesLote();
@@ -241,13 +257,14 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
         setModo({ itemId: p.id, fase: faseDe(filasRef(p)), completando: true });
         ultimoRef.current = null;
         setFiltro(""); setResaltado(p.id);
-        setTimeout(() => document.getElementById(`sbs_fila_${p.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
+        setTimeout(() => document.getElementById(`sbs_fila_${p.id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 50);
         enfocar();
     };
 
     const items = sol?.items || [];
     const itModo = modo ? items.find((i) => i.id === modo.itemId) : null;
     const modoActivo = itModo && (pist[itModo.id] || 0) > 0 ? modo : null;
+    faseRef.current = modoActivo?.fase || null;
     const visibles = filtro.trim() ? items.filter((i) => coincide(i.producto, filtro)) : items;
     const totSolic = items.reduce((s, i) => s + i.cantidadSolicitada, 0);
     const totPist = items.reduce((s, i) => s + (pist[i.id] || 0), 0);
@@ -280,6 +297,16 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
     const conLote = items.filter((i) => (pist[i.id] || 0) > 0 && i.requiereLote);
     const lotesOk = conLote.filter((i) => validarFilas(filasDe(i), pist[i.id] || 0).ok).length;
     const sinLote = conLote.filter((i) => faseDe(filasDe(i)));
+    // Producto en curso (el último pistoleado o el que se tocó en la lista) y estado de cada fila de la lista
+    const actual = items.find((i) => i.id === resaltado) || null;
+    const estadoDe = (i) => {
+        const p = pist[i.id] || 0;
+        if (p > 0 && i.requiereLote && faseDe(filasDe(i))) return { t: "Falta lote", c: "lote" };
+        if (p >= i.cantidadSolicitada) return { t: "Completo", c: "ok" };
+        const mt = textoMotivo(i);
+        if (mt) return { t: mt === MOTIVO_PENDIENTE ? "Pendiente" : mt, c: "mot" };
+        return p > 0 ? { t: "Incompleto", c: "inc" } : { t: "", c: "" };
+    };
 
     // Lo que vence antes del mínimo se pistolea pero NO se manda (queda retenido en la sucursal, registrado). El servidor lo
     // vuelve a calcular con su fecha: esto es para que la sucursal lo vea antes de confirmar.
@@ -289,14 +316,14 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
     const totEnviar = totPist - totRet;
 
     const confirmar = async () => {
-        if (faltaMotivo.length) { toast.error(`Indicá el motivo de lo que no mandás (${faltaMotivo.length} producto${faltaMotivo.length > 1 ? "s" : ""})`); return; }
+        if (faltaMotivo.length) { setModalFalta(true); return; }
         const lotesPorItem = new Map();
         for (const i of conLote) {
             const v = validarFilas(filasDe(i), pist[i.id] || 0);
             if (!v.ok) {
                 toast.error(`${i.producto}: ${v.error}`);
                 setFiltro(""); setResaltado(i.id);
-                setTimeout(() => document.getElementById(`sbs_fila_${i.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
+                setTimeout(() => document.getElementById(`sbs_fila_${i.id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 50);
                 return;
             }
             lotesPorItem.set(i.id, v.lotes);
@@ -340,6 +367,26 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
         }
     };
 
+    // El mensaje del último pistoleo dura unos segundos y se va (si queda fijo confunde con el estado real de la lista)
+    useEffect(() => {
+        if (!ultimo) return undefined;
+        const t = setTimeout(() => setUltimo(null), ultimo.ok ? 3000 : 5000);
+        return () => clearTimeout(t);
+    }, [ultimo]);
+
+    // El cursor acompaña el paso: lote -> vencimiento -> de nuevo el código de barras
+    const pasoFoco = modoActivo ? `${modoActivo.itemId}:${modoActivo.fase}` : "codigo";
+    useEffect(() => {
+        const t = setTimeout(() => (pasoFoco.endsWith(":vto") ? entradaVto : entrada).current?.focus(), 0);
+        return () => clearTimeout(t);
+    }, [pasoFoco]);
+
+    // "Dejar pendiente y seguir": los motivos se cargan y recién con el estado nuevo se vuelve a confirmar
+    useEffect(() => {
+        if (seguirConfirmando && faltaMotivo.length === 0) { setSeguirConfirmando(false); confirmar(); }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [seguirConfirmando, faltaMotivo.length]);
+
     if (cargando) return <div className="sbs_msg">Cargando solicitud…</div>;
     if (error) return <div className="sbs_msg sbs_msg--err">{error} <button className="sbs_btn sbs_btn--sec" onClick={onVolver}>Volver</button></div>;
     if (sol.estado !== "solicitado") {
@@ -357,47 +404,18 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
             </div>
             {sol.observaciones && <div className="sol_nota">💬 {sol.observaciones}</div>}
 
-            <div className={`sol_scan ${modoActivo ? "sol_scan--dato" : ""}`}>
-                <label htmlFor="sbs_scan">
-                    {!modoActivo && "Pistoleá el código de barras de cada producto"}
-                    {modoActivo?.fase === "lote" && <>Lote de <b>{itModo.producto}</b></>}
-                    {modoActivo?.fase === "vto" && <>Vencimiento de <b>{itModo.producto}</b> (MM/AAAA)</>}
-                </label>
-                <input
-                    id="sbs_scan" ref={entrada} autoFocus type="text" inputMode={modoActivo?.fase === "lote" ? "text" : "numeric"} autoComplete="off" value={codigo}
-                    onChange={(e) => setCodigo(e.target.value)}
-                    onKeyDown={(e) => {
-                        if (e.key === "Enter") { e.preventDefault(); procesarEntrada(codigo); setCodigo(""); enfocar(); }
-                        else if (e.key === "Escape" && modoActivo) { setModo(null); setCodigo(""); }
-                    }}
-                    placeholder={!modoActivo ? "Apuntá el lector acá…" : modoActivo.fase === "lote" ? "Escribí el lote… o pistoleá el siguiente producto" : "Ej: 0327… o pistoleá el siguiente producto"}
-                />
-                {modoActivo?.fase === "lote" && (() => {
-                    const sug = itModo.lotesSugeridos || [];
-                    const ant = loteAnterior(filasRef(itModo));
-                    return (sug.length > 0 || ant) ? (
-                        <div className="sol_scan_sug">
-                            {ant && <button type="button" className="sbs_btn sbs_btn--sec" onClick={() => { repetirLote(itModo); enfocar(); }}>↵ Mismo lote que antes: {ant.lote}</button>}
-                            {sug.map((s, k) => (
-                                <button key={`${s.lote}|${s.vencimiento}`} type="button" className="sbs_btn sbs_btn--sec" onClick={() => { cargarLote(itModo, s.lote, s.vencimiento); enfocar(); }}>
-                                    <b>{k + 1 <= 9 ? k + 1 : "·"}</b> {s.lote}{s.vencimiento ? ` · ${vtoAMesAnio(s.vencimiento)}` : ""}
-                                </button>
-                            ))}
+            {modalFalta && (
+                <Modal onClose={() => { setModalFalta(false); enfocar(); }}>
+                    <div className="sol_modal">
+                        <h3>Te faltan {faltaMotivo.length} producto{faltaMotivo.length > 1 ? "s" : ""} por completar o justificar</h3>
+                        <p>¿No te dio el tiempo? Mandá lo que ya armaste y dejá el resto para después: lo que falta te queda en una solicitud nueva.</p>
+                        <div className="sol_modal_acc">
+                            <button type="button" className="sbs_btn" onClick={() => { dejarPendienteLoQueFalta(); setModalFalta(false); setSeguirConfirmando(true); }}>Dejar pendiente lo que falta y continuar</button>
+                            <button type="button" className="sbs_btn sbs_btn--sec" onClick={() => { setModalFalta(false); enfocar(); }}>Volver a armar</button>
                         </div>
-                    ) : null;
-                })()}
-                {modoActivo && <div className="sol_scan_ayuda">Tocá Esc o pistoleá otro producto para dejar el lote para después.</div>}
-                {ultimo && <div className={`sol_ultimo ${ultimo.ok ? "ok" : "err"}`}>{ultimo.ok ? "✔" : "✖"} {ultimo.texto}</div>}
-            </div>
-
-            {sinLote.length > 0 && (
-                <div className="sol_pendiente_atajo">
-                    <span>Falta lote y vencimiento en <b>{sinLote.length}</b> producto{sinLote.length > 1 ? "s" : ""}. No podés enviar hasta completarlos.</span>
-                    <button type="button" className="sbs_btn sbs_btn--sec" onClick={completarLotes}>Completar uno por uno</button>
-                </div>
+                    </div>
+                </Modal>
             )}
-
-            <BuscarPorNombre id="sbs_buscar" valor={filtro} onChange={setFiltro} onEnter={buscarEnter} visibles={visibles.length} total={items.length} />
 
             <div className="sol_kpis">
                 <div><span>Pistoleadas</span><b>{num(totPist)}</b><small> de {num(totSolic)} u.</small></div>
@@ -407,84 +425,163 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
                 <div className="sol_barra"><i style={{ width: `${totSolic ? Math.min(100, (100 * totPist) / totSolic) : 0}%` }} /></div>
             </div>
 
-            {faltaMotivo.length > 0 && (
-                <div className="sol_pendiente_atajo">
-                    <span>Te faltan <b>{faltaMotivo.length}</b> producto{faltaMotivo.length > 1 ? "s" : ""} por completar o justificar. ¿No te dio el tiempo? Mandá lo que ya armaste y dejá el resto para después.</span>
-                    <button type="button" className="sbs_btn sbs_btn--sec" onClick={dejarPendienteLoQueFalta}>Dejar pendiente lo que falta</button>
-                </div>
-            )}
-            {pendientes.length > 0 && (
-                <div className="sol_nota">🕓 Quedan pendientes <b>{num(unidPendientes)}</b> u. de {pendientes.length} producto{pendientes.length > 1 ? "s" : ""}: al confirmar se crea una solicitud nueva con ese resto para armarlo después.</div>
-            )}
+            <div className="sol_cols">
+                {/* Izquierda: lo que se está haciendo (el último producto pistoleado queda siempre acá, debajo del campo) */}
+                <div className="sol_izq">
+                    <div className={`sol_scan ${modoActivo ? `sol_scan--${modoActivo.fase}` : ""}`}>
+                        <label htmlFor="sbs_scan">
+                            {!modoActivo ? "Pistoleá el código de barras de cada producto" : <>Lote y vencimiento de <b>{itModo.producto}</b></>}
+                        </label>
+                        <div className={modoActivo ? "sol_scan_campos" : ""}>
+                            <div className="sol_scan_campo">
+                                {modoActivo && <small>Lote</small>}
+                                <input
+                                    id="sbs_scan" ref={entrada} autoFocus type="text" autoComplete="off"
+                                    inputMode={modoActivo?.fase === "lote" ? "text" : "numeric"}
+                                    value={modoActivo?.fase === "vto" ? (filasDe(itModo).slice(-1)[0]?.lote || "") : codigo}
+                                    readOnly={modoActivo?.fase === "vto"}
+                                    onChange={(e) => setCodigo(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter") { e.preventDefault(); procesarEntrada(codigo); setCodigo(""); if (!modoActivo) enfocar(); }
+                                        else if (e.key === "Escape" && modoActivo) { setModo(null); setCodigo(""); setCodigoVto(""); }
+                                    }}
+                                    placeholder={!modoActivo ? "Apuntá el lector acá…" : "Escribí el lote… o pistoleá el siguiente producto"}
+                                />
+                            </div>
+                            {modoActivo && (
+                                <div className="sol_scan_campo sol_scan_campo--vto">
+                                    <small>Vencimiento</small>
+                                    <input
+                                        ref={entradaVto} type="text" autoComplete="off" inputMode="numeric" value={codigoVto}
+                                        disabled={modoActivo.fase !== "vto"}
+                                        onChange={(e) => setCodigoVto(e.target.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter") { e.preventDefault(); procesarEntrada(codigoVto); setCodigoVto(""); }
+                                            else if (e.key === "Escape") { setModo(null); setCodigo(""); setCodigoVto(""); }
+                                        }}
+                                        placeholder="MM/AAAA"
+                                    />
+                                </div>
+                            )}
+                        </div>
+                        {modoActivo?.fase === "lote" && (() => {
+                            const sug = itModo.lotesSugeridos || [];
+                            const ant = loteAnterior(filasRef(itModo));
+                            return (sug.length > 0 || ant) ? (
+                                <div className="sol_scan_sug">
+                                    {ant && <button type="button" className="sbs_btn sbs_btn--sec" onClick={() => { repetirLote(itModo); enfocar(); }}>↵ Mismo lote que antes: {ant.lote}</button>}
+                                    {sug.map((s, k) => (
+                                        <button key={`${s.lote}|${s.vencimiento}`} type="button" className="sbs_btn sbs_btn--sec" onClick={() => { cargarLote(itModo, s.lote, s.vencimiento); enfocar(); }}>
+                                            <b>{k + 1 <= 9 ? k + 1 : "·"}</b> {s.lote}{s.vencimiento ? ` · ${vtoAMesAnio(s.vencimiento)}` : ""}
+                                        </button>
+                                    ))}
+                                </div>
+                            ) : null;
+                        })()}
+                        {modoActivo && <div className="sol_scan_ayuda">Tocá Esc o pistoleá otro producto para dejar el lote para después.</div>}
+                        {ultimo && <div className={`sol_ultimo ${ultimo.ok ? "ok" : "err"}`}>{ultimo.ok ? "✔" : "✖"} {ultimo.texto}</div>}
+                    </div>
 
-            <div className="sbs_tabla_wrap">
-                <table className="sbs_tabla sol_tabla">
-                    <thead>
-                        <tr><th>Producto</th><th className="n">Pedido</th><th className="n">Pistoleado</th><th>Si mandás menos, ¿por qué?</th></tr>
-                    </thead>
-                    <tbody>
-                        {!visibles.length && <tr><td colSpan="4" className="vacio">Ningún producto coincide con “{filtro.trim()}”.</td></tr>}
-                        {visibles.map((i) => {
-                            const p = pist[i.id] || 0;
-                            const completa = p >= i.cantidadSolicitada;
-                            const m = motivo[i.id] || {};
-                            const filas = filasDe(i);
-                            const ret = retenidasDe(i);
-                            return (
-                                <Fragment key={i.id}>
-                                <tr id={`sbs_fila_${i.id}`} className={`${completa ? "sol_ok" : ""} ${resaltado === i.id ? "sol_res" : ""}`}>
-                                    <td>
-                                        {i.producto}
-                                        {i.codebars.length > 0 && <small className="sol_ident" title="Código de barras">EAN {i.codebars.find((c) => /^\d{13}$/.test(c)) || i.codebars[0]}</small>}
-                                        {i.troquel && <small className="sol_ident" title="Troquel">Troquel {i.troquel}</small>}
-                                        {!i.codebars.length && <small className="sbs_tag" title="Sin código de barras en Plex: buscalo por nombre y cargá la cantidad a mano">sin código</small>}
-                                        {ret > 0 && <small className="sbs_tag sol_lotes_venc" title={`Vencen en menos de ${vtoMeses} meses: no se mandan, quedan registradas`}>{ret} u. no se mandan</small>}
-                                    </td>
-                                    <td className="n"><b>{i.cantidadSolicitada}</b></td>
-                                    <td className="n">
-                                        <div className="sol_cant">
-                                            <button type="button" onClick={() => fijar(i, p - 1)} disabled={p <= 0}>−</button>
-                                            <input type="number" min="0" max={i.cantidadSolicitada} value={p} onChange={(e) => fijar(i, e.target.value)} />
-                                            <button type="button" onClick={() => fijar(i, p + 1)} disabled={completa}>+</button>
-                                        </div>
-                                    </td>
-                                    <td>
-                                        {completa ? <span className="sol_check">Completo</span> : (
-                                            <div className="sol_motivo">
-                                                <select value={m.tipo || ""} onChange={(e) => setMotivo({ ...motivo, [i.id]: { ...m, tipo: e.target.value } })}>
-                                                    <option value="">— Elegí un motivo —</option>
-                                                    {MOTIVOS.map((x) => <option key={x} value={x}>{x}</option>)}
-                                                </select>
-                                                {m.tipo === "Otro" && (
-                                                    <input type="text" maxLength={120} value={m.texto || ""} placeholder="Escribí el motivo"
-                                                        onChange={(e) => setMotivo({ ...motivo, [i.id]: { ...m, texto: e.target.value } })} />
-                                                )}
-                                            </div>
+                    <BuscarPorNombre id="sbs_buscar" valor={filtro} onChange={setFiltro} onEnter={buscarEnter} visibles={visibles.length} total={items.length} />
+
+                    {/* Producto en curso: cantidad, motivo y lote/vencimiento (se elige tocando una fila de la lista o pistoleando) */}
+                    {actual ? (() => {
+                        const i = actual;
+                        const p = pist[i.id] || 0;
+                        const completa = p >= i.cantidadSolicitada;
+                        const m = motivo[i.id] || {};
+                        const ret = retenidasDe(i);
+                        return (
+                            <div className={`sol_actual ${completa ? "sol_actual--ok" : ""}`}>
+                                <div className="sol_actual_nom">
+                                    <b>{i.producto}</b>
+                                    {i.codebars.length > 0 && <small className="sol_ident" title="Código de barras">EAN {i.codebars.find((c) => /^\d{13}$/.test(c)) || i.codebars[0]}</small>}
+                                    {i.troquel && <small className="sol_ident" title="Troquel">Troquel {i.troquel}</small>}
+                                    {!i.codebars.length && <small className="sbs_tag" title="Sin código de barras en Plex: buscalo por nombre y cargá la cantidad a mano">sin código</small>}
+                                    {ret > 0 && <small className="sbs_tag sol_lotes_venc" title={`Vencen en menos de ${vtoMeses} meses: no se mandan, quedan registradas`}>{ret} u. no se mandan</small>}
+                                </div>
+                                <div className="sol_actual_cant">
+                                    <span>Pedido <b>{i.cantidadSolicitada}</b></span>
+                                    <div className="sol_cant">
+                                        <button type="button" onClick={() => { fijar(i, p - 1); enfocar(); }} disabled={p <= 0}>−</button>
+                                        <input type="number" min="0" max={i.cantidadSolicitada} value={p} onChange={(e) => fijar(i, e.target.value)} />
+                                        <button type="button" onClick={() => { fijar(i, p + 1); enfocar(); }} disabled={completa}>+</button>
+                                    </div>
+                                    {completa && <span className="sol_check">Completo</span>}
+                                </div>
+                                {!completa && (
+                                    <div className="sol_motivo">
+                                        <select value={m.tipo || ""} onChange={(e) => setMotivo({ ...motivo, [i.id]: { ...m, tipo: e.target.value } })}>
+                                            <option value="">— Si mandás menos, ¿por qué? —</option>
+                                            {MOTIVOS.map((x) => <option key={x} value={x}>{x}</option>)}
+                                        </select>
+                                        {m.tipo === "Otro" && (
+                                            <input type="text" maxLength={120} value={m.texto || ""} placeholder="Escribí el motivo"
+                                                onChange={(e) => setMotivo({ ...motivo, [i.id]: { ...m, texto: e.target.value } })} />
                                         )}
-                                    </td>
-                                </tr>
-                                {p > 0 && i.requiereLote && (
-                                    <tr className={`sol_lotes_tr ${resaltado === i.id ? "sol_res" : ""}`}>
-                                        <td colSpan="4">
-                                            <LotesLinea
-                                                item={i} cantidad={p} filas={filas} buscarVencimiento={buscarVencimiento}
-                                                vtoMinimo={sol.vtoMinimo} vtoMinimoMeses={vtoMeses}
-                                                onCambiar={(nuevas) => setLotesEdit((prev) => ({ ...prev, [i.id]: nuevas }))}                                            />
-                                        </td>
-                                    </tr>
+                                    </div>
                                 )}
-                                </Fragment>
-                            );
-                        })}
-                    </tbody>
-                </table>
-            </div>
+                                {p > 0 && i.requiereLote && (
+                                    <LotesLinea
+                                        item={i} cantidad={p} filas={filasDe(i)} buscarVencimiento={buscarVencimiento}
+                                        vtoMinimo={sol.vtoMinimo} vtoMinimoMeses={vtoMeses}
+                                        onCambiar={(nuevas) => setLotesEdit((prev) => ({ ...prev, [i.id]: nuevas }))}
+                                    />
+                                )}
+                            </div>
+                        );
+                    })() : (
+                        <div className="sol_actual sol_actual--vacio">Pistoleá un producto o tocá uno de la lista: acá lo ves con su cantidad, motivo y lote.</div>
+                    )}
 
-            <div className="sbs_barra sol_pie">
-                <input type="text" maxLength={150} value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Comentario para el depósito (opcional)" />
-                <button type="button" className="sbs_btn" disabled={enviando} onClick={confirmar}>
-                    {enviando ? "Enviando…" : `Confirmar envío (${num(totEnviar)} u.)`}
-                </button>
+                    {sinLote.length > 0 && (
+                        <div className="sol_pendiente_atajo">
+                            <span>Falta lote y vencimiento en <b>{sinLote.length}</b> producto{sinLote.length > 1 ? "s" : ""}. No podés enviar hasta completarlos.</span>
+                            <button type="button" className="sbs_btn sbs_btn--sec" onClick={completarLotes}>Completar uno por uno</button>
+                        </div>
+                    )}
+                    {pendientes.length > 0 && (
+                        <div className="sol_nota">🕓 Quedan pendientes <b>{num(unidPendientes)}</b> u. de {pendientes.length} producto{pendientes.length > 1 ? "s" : ""}: al confirmar se crea una solicitud nueva con ese resto para armarlo después.</div>
+                    )}
+
+                    <div className="sbs_barra sol_pie">
+                        <input type="text" maxLength={150} value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Comentario para el depósito (opcional)" />
+                        <button type="button" className="sbs_btn" disabled={enviando} onClick={confirmar}>
+                            {enviando ? "Enviando…" : `Confirmar envío (${num(totEnviar)} u.)`}
+                        </button>
+                    </div>
+                </div>
+
+                {/* Derecha: la lista completa. Tocar una fila la trae a la izquierda. */}
+                <div className="sol_der">
+                    <div className="sbs_tabla_wrap sol_lista_scroll">
+                        <table className="sbs_tabla sol_tabla sol_tabla--lista">
+                            <thead>
+                                <tr><th>Producto</th><th className="n">Pedido</th><th className="n">Armado</th><th>Estado</th></tr>
+                            </thead>
+                            <tbody>
+                                {!visibles.length && <tr><td colSpan="4" className="vacio">Ningún producto coincide con “{filtro.trim()}”.</td></tr>}
+                                {visibles.map((i) => {
+                                    const p = pist[i.id] || 0;
+                                    const est = estadoDe(i);
+                                    return (
+                                        <tr key={i.id} id={`sbs_fila_${i.id}`} onClick={() => elegirDeLista(i)}
+                                            className={`${p >= i.cantidadSolicitada ? "sol_ok" : ""} ${resaltado === i.id ? "sol_res" : ""}`}>
+                                            <td>
+                                                {i.producto}
+                                                {i.codebars.length > 0 && <small className="sol_ident">EAN {i.codebars.find((c) => /^\d{13}$/.test(c)) || i.codebars[0]}</small>}
+                                                {i.troquel && <small className="sol_ident">Troquel {i.troquel}</small>}
+                                            </td>
+                                            <td className="n">{i.cantidadSolicitada}</td>
+                                            <td className="n"><b>{p}</b></td>
+                                            <td>{est.t && <span className={`sol_est sol_est--${est.c}`}>{est.t}</span>}</td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
         </div>
     );
