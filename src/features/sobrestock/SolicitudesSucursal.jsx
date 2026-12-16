@@ -6,7 +6,10 @@ import toast from "react-hot-toast";
 import { API_URL } from "../../config/api";
 import { useAuth } from "../../context/AuthContext";
 import { num, fecha, normalizar, pitar, coincide } from "./pistoleo";
-import { filaVacia, unidadesRetenidas, validarFilas } from "./lotes";
+import {
+    filaVacia, unidadesRetenidas, validarFilas, parseVto, formatearVtoTipeado, vtoAMesAnio,
+    sumarUnidad, ajustarUnidades, faseDe, ponerLote, ponerVto, loteAnterior, repetirLoteAnterior,
+} from "./lotes";
 import BuscarPorNombre from "./BuscarPorNombre";
 import LotesLinea from "./LotesLinea";
 import "../../styles/solicitudesSobrestock.scss";
@@ -35,6 +38,14 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
     const [resaltado, setResaltado] = useState(null);
     const [filtro, setFiltro] = useState("");    // búsqueda por nombre (productos sin código o con código ilegible)
     const entrada = useRef(null);
+    // Qué se está pidiendo en el campo único: null = código de barras; { itemId, fase: "lote" | "vto", completando }
+    const [modo, setModo] = useState(null);
+    // Espejos de estado: el lector escupe códigos muy rápido y cada uno tiene que ver lo que dejó el anterior
+    const ultimoRef = useRef(null);   // id del último producto pistoleado (mismo código seguido = otra unidad del mismo lote)
+    const pistRef = useRef({});
+    const lotesRef = useRef({});
+    pistRef.current = pist;
+    lotesRef.current = lotesEdit;
 
     useEffect(() => {
         let vivo = true;
@@ -85,14 +96,36 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
     const enfocar = () => setTimeout(() => entrada.current?.focus(), 0);
 
     // Suma una unidad de un producto (viene del pistoleo o de la búsqueda por nombre)
+    const aplicarFilas = (it, filas) => {
+        const n = { ...lotesRef.current };
+        if (filas) n[it.id] = filas; else delete n[it.id];
+        lotesRef.current = n; setLotesEdit(n);
+    };
+    const filasRef = (i) => lotesRef.current[i.id] || [filaVacia(pistRef.current[i.id] || 0)];
+    // Productos con unidades armadas a los que todavía les falta lote o vencimiento (en orden de la solicitud)
+    const pendientesLote = (excluirId) => items.filter((i) => i.id !== excluirId && i.requiereLote && (pistRef.current[i.id] || 0) > 0 && faseDe(filasRef(i)));
+
+    // Suma una unidad. El mismo producto escaneado seguido = otra unidad del mismo lote (no pide nada). Un producto distinto
+    // deja el anterior pendiente de lote/vto sin bloquear: el campo pasa a pedir el lote del que se acaba de pistolear.
     const sumar = (it) => {
-        const actual = pist[it.id] || 0;
+        const actual = pistRef.current[it.id] || 0;
         if (actual >= it.cantidadSolicitada) {
             setUltimo({ ok: false, texto: `${it.producto}: ya completaste las ${it.cantidadSolicitada} pedidas` }); pitar(false);
             setResaltado(it.id); return;
         }
-        setPist((p) => ({ ...p, [it.id]: actual + 1 }));
-        setUltimo({ ok: true, texto: `${it.producto} · ${actual + 1} de ${it.cantidadSolicitada}` });
+        const seguido = ultimoRef.current === it.id;
+        ultimoRef.current = it.id;
+        pistRef.current = { ...pistRef.current, [it.id]: actual + 1 };
+        setPist(pistRef.current);
+        let fase = null;
+        if (it.requiereLote) {
+            const filas = sumarUnidad(lotesRef.current[it.id], actual, seguido);
+            aplicarFilas(it, filas);
+            fase = faseDe(filas);
+        }
+        setModo(fase ? { itemId: it.id, fase } : null);
+        const falta = fase === "lote" ? " · falta lote y vencimiento" : fase === "vto" ? " · falta vencimiento" : "";
+        setUltimo({ ok: true, texto: `${it.producto} · ${actual + 1} de ${it.cantidadSolicitada}${falta}` });
         setResaltado(it.id); pitar(true);
         setFiltro("");   // vuelve la lista completa; la fila se centra cuando ya está visible
         setTimeout(() => document.getElementById(`sbs_fila_${it.id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 50);
@@ -117,9 +150,104 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
         pitar(false);
     };
 
-    const fijar = (it, v) => setPist((p) => ({ ...p, [it.id]: Math.min(it.cantidadSolicitada, Math.max(0, Math.floor(Number(v) || 0))) }));
+    // Cantidad escrita a mano o con +/−: las filas de lote acompañan (suma o resta sobre las últimas)
+    const fijar = (it, v) => {
+        const n = Math.min(it.cantidadSolicitada, Math.max(0, Math.floor(Number(v) || 0)));
+        pistRef.current = { ...pistRef.current, [it.id]: n };
+        setPist(pistRef.current);
+        ultimoRef.current = null;
+        if (it.requiereLote) {
+            const filas = n > 0 ? ajustarUnidades(lotesRef.current[it.id], n) : null;
+            aplicarFilas(it, filas);
+            if (!filas) setModo((m) => (m?.itemId === it.id ? null : m));
+        }
+    };
+
+    // ── Campo único: código de barras, o el lote / vencimiento del último producto pistoleado ──
+    // Termina con un producto: sigue con el próximo pendiente si se estaba recorriendo la lista, si no vuelve a pedir códigos
+    const terminarItem = (it) => {
+        setModo((m) => {
+            if (m?.itemId !== it.id) return m;
+            if (!m.completando) return null;
+            const sig = pendientesLote(it.id)[0];
+            if (!sig) return null;
+            setResaltado(sig.id);
+            setTimeout(() => document.getElementById(`sbs_fila_${sig.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
+            return { itemId: sig.id, fase: faseDe(filasRef(sig)), completando: true };
+        });
+    };
+
+    const cargarLote = async (it, lote, vtoIso) => {
+        const lt = lote.trim().toUpperCase().slice(0, 40);
+        const sug = it.lotesSugeridos || [];
+        const iso = vtoIso || sug.find((s) => String(s.lote).toUpperCase() === lt)?.vencimiento || null;
+        let filas = ponerLote(filasRef(it), iso ? { lote: lt, vto: vtoAMesAnio(iso), vtoAuto: true } : { lote: lt });
+        aplicarFilas(it, filas);
+        if (iso) {
+            setUltimo({ ok: true, texto: `${it.producto} · lote ${lt} · vto ${vtoAMesAnio(iso)}` }); pitar(true);
+            terminarItem(it); return;
+        }
+        setModo((m) => (m?.itemId === it.id ? { ...m, fase: "vto" } : m));
+        setUltimo({ ok: true, texto: `${it.producto} · lote ${lt} · falta el vencimiento` });
+        // Ayuda: si Quantio conoce el vencimiento de ese lote, se completa solo (y se sigue)
+        const buscado = await buscarVencimiento(it.idProducto, lt);
+        if (!buscado) return;
+        const actual = lotesRef.current[it.id];
+        const ult = actual?.[actual.length - 1];
+        if (!ult || String(ult.lote).toUpperCase() !== lt || String(ult.vto || "").trim()) return;
+        filas = ponerLote(actual, { lote: ult.lote, vto: vtoAMesAnio(buscado), vtoAuto: true });
+        aplicarFilas(it, filas);
+        setUltimo({ ok: true, texto: `${it.producto} · lote ${lt} · vto ${vtoAMesAnio(buscado)}` });
+        terminarItem(it);
+    };
+
+    const cargarVto = (it, texto) => {
+        const v = formatearVtoTipeado(texto);
+        if (!parseVto(v)) { setUltimo({ ok: false, texto: `Vencimiento inválido: escribí mes y año (ej. 0327 = 03/2027)` }); pitar(false); return; }
+        aplicarFilas(it, ponerVto(filasRef(it), v));
+        setUltimo({ ok: true, texto: `${it.producto} · vto ${v}` }); pitar(true);
+        terminarItem(it);
+    };
+
+    // "mismo lote que antes": las unidades de la fila activa pasan a la fila del lote anterior
+    const repetirLote = (it) => {
+        const filas = repetirLoteAnterior(filasRef(it));
+        if (!filas) { setUltimo({ ok: false, texto: "Todavía no hay un lote anterior de este producto: escribí el lote" }); pitar(false); return; }
+        aplicarFilas(it, filas);
+        setUltimo({ ok: true, texto: `${it.producto} · mismo lote que antes` }); pitar(true);
+        terminarItem(it);
+    };
+
+    const procesarEntrada = (texto) => {
+        const t = String(texto || "").trim();
+        if (!modoActivo) { pistolear(t); return; }
+        const it = itModo;
+        if (!t) { if (modoActivo.fase === "lote") repetirLote(it); return; }
+        // Un código de barras de esta solicitud siempre es un pistoleo, esté pidiendo lo que esté pidiendo
+        const sug = it.lotesSugeridos || [];
+        const eligeSugerido = modoActivo.fase === "lote" && /^[1-9]$/.test(t) && sug[Number(t) - 1];
+        if (!eligeSugerido && indice.has(normalizar(t))) { pistolear(t); return; }
+        if (modoActivo.fase === "lote") {
+            if (eligeSugerido) cargarLote(it, sug[Number(t) - 1].lote, sug[Number(t) - 1].vencimiento);
+            else cargarLote(it, t);
+        } else cargarVto(it, t);
+    };
+
+    // Recorre uno por uno los productos que quedaron sin lote/vto
+    const completarLotes = () => {
+        const lista = pendientesLote();
+        if (!lista.length) return;
+        const p = lista[0];
+        setModo({ itemId: p.id, fase: faseDe(filasRef(p)), completando: true });
+        ultimoRef.current = null;
+        setFiltro(""); setResaltado(p.id);
+        setTimeout(() => document.getElementById(`sbs_fila_${p.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
+        enfocar();
+    };
 
     const items = sol?.items || [];
+    const itModo = modo ? items.find((i) => i.id === modo.itemId) : null;
+    const modoActivo = itModo && (pist[itModo.id] || 0) > 0 ? modo : null;
     const visibles = filtro.trim() ? items.filter((i) => coincide(i.producto, filtro)) : items;
     const totSolic = items.reduce((s, i) => s + i.cantidadSolicitada, 0);
     const totPist = items.reduce((s, i) => s + (pist[i.id] || 0), 0);
@@ -151,6 +279,7 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
     };
     const conLote = items.filter((i) => (pist[i.id] || 0) > 0 && i.requiereLote);
     const lotesOk = conLote.filter((i) => validarFilas(filasDe(i), pist[i.id] || 0).ok).length;
+    const sinLote = conLote.filter((i) => faseDe(filasDe(i)));
 
     // Lo que vence antes del mínimo se pistolea pero NO se manda (queda retenido en la sucursal, registrado). El servidor lo
     // vuelve a calcular con su fecha: esto es para que la sucursal lo vea antes de confirmar.
@@ -228,16 +357,45 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
             </div>
             {sol.observaciones && <div className="sol_nota">💬 {sol.observaciones}</div>}
 
-            <div className="sol_scan">
-                <label htmlFor="sbs_scan">Pistoleá el código de barras de cada producto</label>
+            <div className={`sol_scan ${modoActivo ? "sol_scan--dato" : ""}`}>
+                <label htmlFor="sbs_scan">
+                    {!modoActivo && "Pistoleá el código de barras de cada producto"}
+                    {modoActivo?.fase === "lote" && <>Lote de <b>{itModo.producto}</b></>}
+                    {modoActivo?.fase === "vto" && <>Vencimiento de <b>{itModo.producto}</b> (MM/AAAA)</>}
+                </label>
                 <input
-                    id="sbs_scan" ref={entrada} autoFocus type="text" inputMode="numeric" autoComplete="off" value={codigo}
+                    id="sbs_scan" ref={entrada} autoFocus type="text" inputMode={modoActivo?.fase === "lote" ? "text" : "numeric"} autoComplete="off" value={codigo}
                     onChange={(e) => setCodigo(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); pistolear(codigo); setCodigo(""); enfocar(); } }}
-                    placeholder="Apuntá el lector acá…"
+                    onKeyDown={(e) => {
+                        if (e.key === "Enter") { e.preventDefault(); procesarEntrada(codigo); setCodigo(""); enfocar(); }
+                        else if (e.key === "Escape" && modoActivo) { setModo(null); setCodigo(""); }
+                    }}
+                    placeholder={!modoActivo ? "Apuntá el lector acá…" : modoActivo.fase === "lote" ? "Escribí el lote… o pistoleá el siguiente producto" : "Ej: 0327… o pistoleá el siguiente producto"}
                 />
+                {modoActivo?.fase === "lote" && (() => {
+                    const sug = itModo.lotesSugeridos || [];
+                    const ant = loteAnterior(filasRef(itModo));
+                    return (sug.length > 0 || ant) ? (
+                        <div className="sol_scan_sug">
+                            {ant && <button type="button" className="sbs_btn sbs_btn--sec" onClick={() => { repetirLote(itModo); enfocar(); }}>↵ Mismo lote que antes: {ant.lote}</button>}
+                            {sug.map((s, k) => (
+                                <button key={`${s.lote}|${s.vencimiento}`} type="button" className="sbs_btn sbs_btn--sec" onClick={() => { cargarLote(itModo, s.lote, s.vencimiento); enfocar(); }}>
+                                    <b>{k + 1 <= 9 ? k + 1 : "·"}</b> {s.lote}{s.vencimiento ? ` · ${vtoAMesAnio(s.vencimiento)}` : ""}
+                                </button>
+                            ))}
+                        </div>
+                    ) : null;
+                })()}
+                {modoActivo && <div className="sol_scan_ayuda">Tocá Esc o pistoleá otro producto para dejar el lote para después.</div>}
                 {ultimo && <div className={`sol_ultimo ${ultimo.ok ? "ok" : "err"}`}>{ultimo.ok ? "✔" : "✖"} {ultimo.texto}</div>}
             </div>
+
+            {sinLote.length > 0 && (
+                <div className="sol_pendiente_atajo">
+                    <span>Falta lote y vencimiento en <b>{sinLote.length}</b> producto{sinLote.length > 1 ? "s" : ""}. No podés enviar hasta completarlos.</span>
+                    <button type="button" className="sbs_btn sbs_btn--sec" onClick={completarLotes}>Completar uno por uno</button>
+                </div>
+            )}
 
             <BuscarPorNombre id="sbs_buscar" valor={filtro} onChange={setFiltro} onEnter={buscarEnter} visibles={visibles.length} total={items.length} />
 
@@ -276,7 +434,10 @@ function ArmarSolicitud({ id, onVolver, onTerminada }) {
                                 <Fragment key={i.id}>
                                 <tr id={`sbs_fila_${i.id}`} className={`${completa ? "sol_ok" : ""} ${resaltado === i.id ? "sol_res" : ""}`}>
                                     <td>
-                                        {i.producto}{!i.codebars.length && <small className="sbs_tag" title="Sin código de barras en Plex: buscalo por nombre y cargá la cantidad a mano">sin código</small>}
+                                        {i.producto}
+                                        {i.codebars.length > 0 && <small className="sol_ident" title="Código de barras">EAN {i.codebars.find((c) => /^\d{13}$/.test(c)) || i.codebars[0]}</small>}
+                                        {i.troquel && <small className="sol_ident" title="Troquel">Troquel {i.troquel}</small>}
+                                        {!i.codebars.length && <small className="sbs_tag" title="Sin código de barras en Plex: buscalo por nombre y cargá la cantidad a mano">sin código</small>}
                                         {ret > 0 && <small className="sbs_tag sol_lotes_venc" title={`Vencen en menos de ${vtoMeses} meses: no se mandan, quedan registradas`}>{ret} u. no se mandan</small>}
                                     </td>
                                     <td className="n"><b>{i.cantidadSolicitada}</b></td>

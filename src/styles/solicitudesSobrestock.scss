@@ -110,6 +110,38 @@
                 box-shadow: 0 0 0 3px rgba(0, 127, 150, .15);
             }
         }
+
+        // Pidiendo lote / vencimiento del último producto pistoleado: el campo cambia de color para que se note
+        &--dato {
+            border-color: #e08a00;
+
+            label { color: #b36b00; }
+            input:focus { border-color: #e08a00; box-shadow: 0 0 0 3px rgba(224, 138, 0, .18); }
+        }
+
+        &_sug {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .4rem;
+            margin-top: .55rem;
+
+            .sbs_btn { padding: .3rem .65rem; font-size: .85rem; }
+        }
+
+        &_ayuda {
+            margin-top: .4rem;
+            font-size: .78rem;
+            color: #6b7280;
+        }
+    }
+
+    // EAN y troquel al lado del nombre: gris, para identificar el producto sin competir con el nombre
+    &_ident {
+        margin-left: .6rem;
+        font-size: .78rem;
+        font-weight: 400;
+        color: #6b7280;
+        white-space: nowrap;
     }
 
     &_ultimo {
