@@ -1,5 +1,6 @@
 // front/src/context/AuthContext.jsx
-import { createContext, useContext, useState, useEffect, useMemo } from "react";
+import { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from "react";
+import toast from "react-hot-toast";
 import { API_URL } from "../config/api";
 
 const AuthContext = createContext();
@@ -10,34 +11,78 @@ const nativeFetch =
         ? window.fetch.bind(window)
         : globalThis.fetch.bind(globalThis);
 
+const SESSION_KEY = "session";
+const KEEPALIVE_MS = 15 * 60 * 1000;     // con sesión abierta, se consulta /me cada 15 min (renueva el token y detecta si venció)
+const REVALIDAR_MIN_MS = 30 * 1000;      // al volver a la pestaña, se revalida si pasaron más de 30 s desde la última vez
+const MENSAJE_EXPIRADA = "Tu sesión expiró. Volvé a iniciar sesión.";
+
+// Respuestas 401 que significan "la sesión ya no sirve" (y no, por ejemplo, un 401 de una droguería).
+// "error" por si el back todavía no devuelve "code".
+const CODIGOS_SESION = ["NO_TOKEN", "TOKEN_EXPIRED", "TOKEN_INVALID"];
+const ERRORES_SESION = ["No token", "Token inválido", "Token expirado"];
+const esErrorDeSesion = (j) => CODIGOS_SESION.includes(j?.code) || ERRORES_SESION.includes(j?.error);
+
+// Vencimiento del JWT en ms (epoch), o null si no se puede leer
+function expDeToken(token) {
+    try {
+        const b64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        const json = decodeURIComponent(
+            atob(b64).split("").map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2)).join("")
+        );
+        const exp = JSON.parse(json).exp;
+        return typeof exp === "number" ? exp * 1000 : null;
+    } catch {
+        return null;
+    }
+}
+
+// Sesión guardada y todavía útil (con token y sin vencer); si no, null
+function leerSesion() {
+    try {
+        const s = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+        if (!s?.user || !s?.token) return null;   // sin token (sesión legacy) toda llamada autenticada daría 401
+        const exp = expDeToken(s.token);
+        if (exp && exp <= Date.now()) return null;
+        return s;
+    } catch {
+        return null;
+    }
+}
+
+const cabecerasDe = (s) => {
+    const h = {};
+    if (s?.token) h.Authorization = `Bearer ${s.token}`;
+    if (s?.user?.id) h["x-user-id"] = s.user.id;
+    if (s?.user?.sucursal_codigo) h["x-sucursal"] = s.user.sucursal_codigo;
+    return h;
+};
+
+// Si lo guardado no sirve (vencido, sin token, formato viejo) se limpia, y se recuerda para avisarlo una vez
+let avisarExpiradaAlInicio = false;
+function sesionInicial() {
+    const s = leerSesion();
+    if (!s) {
+        try {
+            if (localStorage.getItem(SESSION_KEY)) avisarExpiradaAlInicio = true;
+            localStorage.removeItem(SESSION_KEY);
+            localStorage.removeItem("usuario");   // formato viejo: no traía token
+        } catch { /* sin storage */ }
+    }
+    return s;
+}
+
 export const AuthProvider = ({ children }) => {
-    const [session, setSession] = useState(null);
-    const [initializing, setInitializing] = useState(true);
+    const [session, setSession] = useState(sesionInicial);
+    const sessionRef = useRef(session);   // la sesión "de verdad", disponible para callbacks y timers sin cerrar sobre un render viejo
 
-    useEffect(() => {
-        const fromSession = localStorage.getItem("session");
-        if (fromSession) {
-            try {
-                setSession(JSON.parse(fromSession));
-                setInitializing(false); // ✅
-                return;
-            } catch { }
-        }
-
-        const legacy = localStorage.getItem("usuario");
-        if (legacy) {
-            try {
-                const legacyUser = JSON.parse(legacy);
-                const migrated = { token: null, user: legacyUser };
-                setSession(migrated);
-                localStorage.setItem("session", JSON.stringify(migrated));
-                localStorage.removeItem("usuario");
-            } catch { }
-        }
-
-        setInitializing(false); // ✅ en cualquier caso
+    const guardar = useCallback((s) => {
+        sessionRef.current = s;
+        setSession(s);
+        try {
+            if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+            else localStorage.removeItem(SESSION_KEY);
+        } catch { /* sin storage */ }
     }, []);
-
 
     const login = async (usuario, contrasena) => {
         try {
@@ -49,10 +94,9 @@ export const AuthProvider = ({ children }) => {
             if (!res.ok) return false;
 
             const { token, user } = await res.json();
-            const newSession = { token, user };
-            setSession(newSession);
-            localStorage.setItem("session", JSON.stringify(newSession));
-            localStorage.removeItem("usuario");
+            guardar({ token, user });
+            try { localStorage.removeItem("usuario"); } catch { /* noop */ }
+            toast.dismiss("sesion-expirada");
             return true;
         } catch (err) {
             console.error("Error en login:", err);
@@ -60,30 +104,104 @@ export const AuthProvider = ({ children }) => {
         }
     };
 
-    const logout = () => {
-        setSession(null);
-        localStorage.removeItem("session");
-        localStorage.removeItem("usuario");
-    };
+    const logout = useCallback(() => {
+        guardar(null);
+        try { localStorage.removeItem("usuario"); } catch { /* noop */ }
+    }, [guardar]);
+
+    // tokenUsado: el token con el que se hizo el pedido que falló. Si mientras tanto la sesión cambió
+    // (se volvieron a loguear), una respuesta vieja no debe cerrar la sesión nueva.
+    const sesionExpirada = useCallback((tokenUsado) => {
+        const actual = sessionRef.current;
+        if (!actual) return;
+        if (tokenUsado && actual.token !== tokenUsado) return;
+        logout();   // sin usuario, PrivateRoute manda a /login
+        toast.error(MENSAJE_EXPIRADA, { id: "sesion-expirada", duration: 8000 });
+    }, [logout]);
+
+    // authFetch es estable (muchos efectos lo tienen como dependencia: si cambiara, se recargarían pantallas al renovar el token)
+    const authFetch = useCallback(async (url, options = {}) => {
+        const usada = sessionRef.current;
+        const headers = { ...(options.headers || {}), ...cabecerasDe(usada) };
+        const res = await nativeFetch(url, { ...options, headers });
+
+        if (usada?.token) {
+            // Sesión deslizante: el back manda un token nuevo cuando al actual le queda poco
+            const renovado = res.headers.get("x-renewed-token");
+            if (renovado && sessionRef.current?.token === usada.token) {
+                guardar({ ...sessionRef.current, token: renovado });
+            }
+            // Token vencido o inválido: se cierra la sesión (en vez de dejar la pantalla "logueada" pero sin permisos)
+            if (res.status === 401) {
+                res.clone().json()
+                    .then((j) => { if (esErrorDeSesion(j)) sesionExpirada(usada.token); })
+                    .catch(() => { /* 401 sin JSON: no es de sesión */ });
+            }
+        }
+        return res;
+    }, [guardar, sesionExpirada]);
+
+    const hayToken = !!session?.token;
+    const tokenActual = session?.token || null;
+
+    // Se corta justo cuando vence el token (si nada lo renovó antes)
+    useEffect(() => {
+        const exp = tokenActual ? expDeToken(tokenActual) : null;
+        if (!exp) return undefined;
+        const t = setTimeout(() => sesionExpirada(tokenActual), Math.max(exp - Date.now(), 0) + 500);
+        return () => clearTimeout(t);
+    }, [tokenActual, sesionExpirada]);
+
+    // Keepalive y revalidación: /me pasa por authFetch, así renueva el token y, si venció, cierra la sesión.
+    // Cubre a quien usa solo pantallas que no piden token (buscador), y a la pestaña que vuelve después de dormir la PC.
+    useEffect(() => {
+        if (!hayToken) return undefined;
+        let ultimo = Date.now();
+        const revalidar = () => {
+            ultimo = Date.now();
+            const s = sessionRef.current;
+            if (!s?.token) return;
+            const exp = expDeToken(s.token);
+            if (exp && exp <= Date.now()) { sesionExpirada(s.token); return; }
+            authFetch(`${API_URL}/api/usuarios/me`).catch(() => { /* sin conexión: se reintenta en el próximo ciclo */ });
+        };
+        const alVolver = () => {
+            if (document.visibilityState === "visible" && Date.now() - ultimo > REVALIDAR_MIN_MS) revalidar();
+        };
+        const intervalo = setInterval(revalidar, KEEPALIVE_MS);
+        document.addEventListener("visibilitychange", alVolver);
+        window.addEventListener("focus", alVolver);
+        return () => {
+            clearInterval(intervalo);
+            document.removeEventListener("visibilitychange", alVolver);
+            window.removeEventListener("focus", alVolver);
+        };
+    }, [hayToken, authFetch, sesionExpirada]);
+
+    // Varias pestañas: un login, un logout o un token renovado en una se reflejan en las demás
+    useEffect(() => {
+        const onStorage = (e) => {
+            if (e.key !== null && e.key !== SESSION_KEY) return;
+            const s = leerSesion();
+            sessionRef.current = s;
+            setSession(s);
+        };
+        window.addEventListener("storage", onStorage);
+        return () => window.removeEventListener("storage", onStorage);
+    }, []);
+
+    // La sesión guardada ya había vencido al abrir la web: se avisa una vez
+    useEffect(() => {
+        if (avisarExpiradaAlInicio) {
+            avisarExpiradaAlInicio = false;
+            toast.error(MENSAJE_EXPIRADA, { id: "sesion-expirada", duration: 8000 });
+        }
+    }, []);
 
     const usuario = session?.user || null;
     const token = session?.token || null;
 
-    const authHeaders = useMemo(() => {
-        const h = {};
-        if (token) h.Authorization = `Bearer ${token}`;
-        if (usuario?.id) h["x-user-id"] = usuario.id;
-        if (usuario?.sucursal_codigo) h["x-sucursal"] = usuario.sucursal_codigo;
-        return h;
-    }, [token, usuario]);
-
-    const authFetch = async (url, options = {}) => {
-        const headers = { ...(options.headers || {}), ...authHeaders };
-
-        // AuthFetch con autenticación automática
-
-        return nativeFetch(url, { ...options, headers });
-    };
+    const authHeaders = useMemo(() => cabecerasDe(session), [session]);
 
     return (
         <AuthContext.Provider
@@ -95,7 +213,7 @@ export const AuthProvider = ({ children }) => {
                 session,
                 authHeaders,
                 authFetch,
-                initializing
+                initializing: false   // la sesión se lee de forma síncrona al montar
             }}
         >
             {children}

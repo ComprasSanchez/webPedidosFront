@@ -25,12 +25,19 @@ export default function Navbar() {
     // Aviso de solicitudes de devolución (Sobrestock) pendientes: solo sucursales. Se consulta al entrar y cada 90 s,
     // y de inmediato cuando la pantalla de Sobrestock cierra una solicitud ("sobrestock:actualizar").
     useEffect(() => {
-        if (usuario?.rol !== "sucursal" || sobrestockHabilitado !== true) { setPendientes(0); return undefined; }
+        if (usuario?.rol !== "sucursal" || sobrestockHabilitado !== true) {
+            setPendientes(0);
+            ultimoAviso.current = -1;   // al volver a entrar (otro login) se avisa de nuevo
+            return undefined;
+        }
         let vivo = true;
         const consultar = async () => {
             try {
                 const r = await authFetchRef.current(`${API_URL}/api/sobrestock/solicitudes/pendientes`);
-                if (!r.ok || !vivo) return;
+                if (!vivo) return;
+                // 401: authFetch ya cerró la sesión (este efecto se corta solo). 403: sin permiso, no hay nada que avisar.
+                // Otro error (ej. 5xx en un deploy): se deja el último número y se reintenta en el próximo ciclo.
+                if (!r.ok) { if (r.status === 401 || r.status === 403) setPendientes(0); return; }
                 const { cantidad } = await r.json();
                 setPendientes(cantidad);
                 // Avisa al entrar (si hay) y cuando llegan nuevas
