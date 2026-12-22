@@ -49,6 +49,19 @@
             .sl { color: #888; font-style: italic; }
             .rojo { color: #c0392b; font-weight: bold; }
         }
+        // Lista de armado (HojaArmado.jsx): mismas columnas base, con cuadros para tildar y anotar a mano
+        &_nota { font-size: 8pt; border: 1px solid #e0c36a; background: #fff8dc; padding: 1.2mm 2.5mm; margin-bottom: 3mm; }
+        &_tabla--armado {
+            .ean { width: 29mm; font-size: 8pt; }
+            .n { width: 15mm; }
+            td.n { font-weight: normal; font-size: 8.5pt; }
+            td.ped { font-weight: bold; font-size: 10pt; }
+            .arm { width: 17mm; }
+            .lv { width: 32mm; }
+            td.arm i, td.lv i { display: block; height: 5mm; border-bottom: 1px solid #666; }
+            td.chk i { width: 4mm; height: 4mm; }
+            td { padding-top: 1.3mm; padding-bottom: 1.3mm; }
+        }
         &_ref { font-size: 7pt; color: #666; margin-top: 1.5mm; b { color: #c0392b; } }
         &_totales {
             display: flex; justify-content: flex-end; gap: 7mm; font-size: 9pt; border-top: 1.5px solid #333; padding-top: 1.5mm; margin-top: .5mm;

@@ -1,10 +1,12 @@
 // features/sobrestock/components/solicitudes/ArmarSolicitud.jsx
 // Armado de UNA solicitud: a la izquierda lo que se está haciendo (campo de pistoleo y producto en curso), a la derecha la lista completa.
 // Toda la lógica está en useArmarSolicitud; acá solo se arma la pantalla.
+import { useState } from "react";
 import useArmarSolicitud from "../../hooks/useArmarSolicitud";
 import { loteAnterior } from "../../logic/lotes";
 import { fecha, num } from "../../utils/formato";
 import BuscarPorNombre from "../common/BuscarPorNombre";
+import HojaArmado from "../hoja/HojaArmado";
 import CampoPistoleo from "./CampoPistoleo";
 import KpisSolicitud from "./KpisSolicitud";
 import ListaSolicitud from "./ListaSolicitud";
@@ -13,6 +15,7 @@ import ProductoEnCurso from "./ProductoEnCurso";
 
 export default function ArmarSolicitud({ id, onVolver, onTerminada }) {
     const a = useArmarSolicitud(id, onTerminada);
+    const [imprimiendo, setImprimiendo] = useState(false);   // lista en papel para ir buscando los productos
     const { sol, itModo, modoActivo, actual, items } = a;
 
     if (a.cargando) return <div className="sbs_msg">Cargando solicitud…</div>;
@@ -29,7 +32,10 @@ export default function ArmarSolicitud({ id, onVolver, onTerminada }) {
                     <h2>Solicitud #{sol.id}</h2>
                     <span className="sol_meta">Pedida por {sol.solicitadoPor || "Compras"} · {fecha(sol.solicitadoAt)}</span>
                 </div>
+                <button type="button" className="sbs_btn sbs_btn--sec sol_imprimir" onClick={() => setImprimiendo(true)}
+                    title="Imprime la lista de productos para ir buscándolos en papel">🖨 Imprimir lista</button>
             </div>
+            {imprimiendo && <HojaArmado sol={sol} onListo={() => setImprimiendo(false)} />}
             {sol.observaciones && <div className="sol_nota">💬 {sol.observaciones}</div>}
 
             {a.modalFalta && (

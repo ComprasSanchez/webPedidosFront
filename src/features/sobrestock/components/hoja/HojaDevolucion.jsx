@@ -2,9 +2,9 @@
 // Hoja que viaja con la mercadería de la sucursal al depósito (uno o varios envíos juntos). Se arma con
 // GET /api/sobrestock/envios/imprimir y se imprime en A4: una línea por producto en orden alfabético, con el total y el detalle
 // de lotes. Se monta fuera de la app (portal en <body>), abre el diálogo de impresión y avisa con onListo al cerrarlo.
-import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import logo from "../../../../assets/logo.png";
+import useImprimirAlMontar from "../../hooks/useImprimirAlMontar";
 import { vtoAMesAnio } from "../../logic/lotes";
 import { num } from "../../utils/formato";
 import "../../../../styles/hojaDevolucion.scss";
@@ -29,40 +29,12 @@ const fechaHora = (s) => {
 
 
 export default function HojaDevolucion({ datos, onListo }) {
-    const listoRef = useRef(onListo);
-    listoRef.current = onListo;
+    useImprimirAlMontar(onListo);
 
     const nros = datos.envios.map((e) => e.id).join(", ");
     const limiteRojo = sumarMeses(datos.impresa, MESES_ROJO);
     // Pie de cada página (en @page solo va texto fijo: se escapan comillas y barras)
     const pie = `Devolución de sobrestock · ${datos.sucursal} · Envíos Nº ${nros}`.replace(/["\\]/g, "\\$&");
-
-    // Imprime cuando el logo ya cargó (si no, sale la hoja sin logo). window.print() bloquea hasta que se cierra el diálogo.
-    // La limpieza deja todo en "hecho": en desarrollo (StrictMode) el efecto corre dos veces y no tiene que imprimir dos.
-    useEffect(() => {
-        let hecho = false;
-        const imprimir = () => {
-            if (hecho) return;
-            hecho = true;
-            window.print();
-            listoRef.current?.();
-        };
-        const img = document.querySelector(".hdv img");
-        const timers = [];
-        if (img && !img.complete) {
-            img.addEventListener("load", imprimir);
-            img.addEventListener("error", imprimir);
-        } else {
-            timers.push(setTimeout(imprimir, 50));
-        }
-        timers.push(setTimeout(imprimir, 3000));   // por si el logo no avisa
-        return () => {
-            hecho = true;
-            timers.forEach(clearTimeout);
-            img?.removeEventListener("load", imprimir);
-            img?.removeEventListener("error", imprimir);
-        };
-    }, []);
 
     return createPortal(
         <div className="hdv">
