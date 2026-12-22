@@ -1,4 +1,4 @@
-// features/sobrestock/useSobrestockHabilitado.js
+// features/sobrestock/hooks/useSobrestockHabilitado.js
 // ¿El usuario puede usar Sobrestock? Las sucursales dependen de SOBRESTOCK_SUCURSALES en el back (GET /api/sobrestock/habilitado);
 // depósito, compras y admin siempre. Devuelve true / false, o null mientras no hay respuesta (o si no hay usuario).
 //
@@ -8,8 +8,8 @@
 // - La respuesta se comparte entre el menú, la ruta y el pop up (una sola consulta) y se vuelve a consultar cada
 //   TTL_MS, para que un cambio de SOBRESTOCK_SUCURSALES se refleje sin recargar la pestaña.
 import { useEffect, useRef, useState } from "react";
-import { useAuth } from "../../context/AuthContext";
-import { API_URL } from "../../config/api";
+import { useAuth } from "../../../context/AuthContext";
+import { consultarHabilitado } from "../../../services/sobrestock";
 
 const TTL_MS = 10 * 60 * 1000;
 const REINTENTO_INICIAL_MS = 5000;
@@ -21,18 +21,7 @@ function consultar(clave, authFetch) {
     const hit = cache.get(clave);
     if (hit && Date.now() - hit.ts < TTL_MS - 5000) return hit.promesa;
 
-    const promesa = (async () => {
-        const r = await authFetch(`${API_URL}/api/sobrestock/habilitado`);
-        if (r.ok) {
-            const { habilitado } = await r.json();
-            return habilitado === true;
-        }
-        if (r.status === 403) {
-            const j = await r.json().catch(() => ({}));
-            if (j.habilitado === false) return false;   // "no habilitado" explícito
-        }
-        throw new Error(`HTTP ${r.status}`);   // 401, 5xx, etc.: sin respuesta definitiva
-    })();
+    const promesa = consultarHabilitado(authFetch);
     const entrada = { promesa, ts: Date.now() };
     cache.set(clave, entrada);
     promesa.catch(() => { if (cache.get(clave) === entrada) cache.delete(clave); });

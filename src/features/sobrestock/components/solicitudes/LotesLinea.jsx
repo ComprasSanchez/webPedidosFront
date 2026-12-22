@@ -1,11 +1,11 @@
-// features/sobrestock/LotesLinea.jsx
+// features/sobrestock/components/solicitudes/LotesLinea.jsx
 // Sucursal: lote y vencimiento de las unidades que manda de UN producto. Compras ofrece los lotes probables (según los remitos
 // del depósito en Quantio) como botones para elegir: no se cargan solos, la sucursal tiene que elegir uno (o escribirlo) mirando
 // la caja, y las cantidades tienen que sumar lo que manda.
 import { useRef } from "react";
-import { esRetenido, estaVencido, fechaCorta, filaVacia, formatearVtoTipeado, parseVto, sumaFilas, unidadesRetenidas, validarFilas, vtoAMesAnio } from "./lotes";
+import { esRetenido, estaVencido, fechaCorta, filaVacia, formatearVtoTipeado, parseVto, sumaFilas, unidadesRetenidas, validarFilas, vtoAMesAnio } from "../../logic/lotes";
 
-// buscarVencimiento(idProducto, lote) -> Promise<"YYYY-MM-DD" | null>: busca el lote en Quantio (lo pasa SolicitudesSucursal)
+// buscarVencimiento(idProducto, lote) -> Promise<"YYYY-MM-DD" | null>: busca el lote en Quantio (lo pasa ArmarSolicitud)
 // vtoMinimo: "YYYY-MM-DD" desde el que se puede mandar (lo calcula el servidor). Las filas que vencen antes no se mandan.
 export default function LotesLinea({ item, cantidad, filas, onCambiar, buscarVencimiento, vtoMinimo, vtoMinimoMeses = 2 }) {
     const sugeridos = item.lotesSugeridos || [];

@@ -6,7 +6,7 @@ import { API_URL } from "../../config/api";
 import logo from "../../assets/logo.png";
 import { FaSearch, FaShoppingCart, FaSignOutAlt, FaUserShield, FaKey, FaStore, FaUsers, FaWarehouse, FaFileImport, FaClipboardList, FaHandshake, FaBoxOpen } from "react-icons/fa";
 import ModalSeleccionSucursal from "../../components/ui/ModalSeleccionSucursal";
-import useSobrestockHabilitado from "../sobrestock/useSobrestockHabilitado";
+import useSobrestockHabilitado from "../sobrestock/hooks/useSobrestockHabilitado";
 
 export default function Navbar() {
     const { usuario, logout, authFetch } = useAuth();

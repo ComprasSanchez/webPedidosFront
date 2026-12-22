@@ -1,5 +1,5 @@
-// features/sobrestock/lotes.js
-// Lote y vencimiento de lo que la sucursal manda al depósito: formato del vencimiento (MM/AAAA) y validación. Sin React: lo usan el armado (SolicitudesSucursal) y la recepción (RecepcionDeposito).
+// features/sobrestock/logic/lotes.js
+// Lote y vencimiento de lo que la sucursal manda al depósito: formato del vencimiento (MM/AAAA) y validación. Sin React: lo usan el armado (ArmarSolicitud) y la recepción (RecibirEnvio).
 
 const dos = (n) => String(n).padStart(2, "0");
 

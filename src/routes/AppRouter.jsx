@@ -11,9 +11,9 @@ import ResumenPedidos from "../features/reposicion/ResumenPedidos";
 import GestionConvenios from "../features/convenios/GestionConvenios";
 import GestionDeposito from "../features/deposito/GestionDeposito";
 import Sobrestock from "../features/sobrestock/Sobrestock";
-import NovedadSobrestock from "../features/sobrestock/NovedadSobrestock";
+import NovedadSobrestock from "../features/sobrestock/components/novedad/NovedadSobrestock";
 import Navbar from "../features/navbar/Navbar";
-import useSobrestockHabilitado from "../features/sobrestock/useSobrestockHabilitado";
+import useSobrestockHabilitado from "../features/sobrestock/hooks/useSobrestockHabilitado";
 
 // ✅ Ruta privada con control de login + roles
 const PrivateRoute = ({ children, roles }) => {

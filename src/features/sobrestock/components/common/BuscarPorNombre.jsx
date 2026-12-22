@@ -1,7 +1,7 @@
-// features/sobrestock/BuscarPorNombre.jsx
+// features/sobrestock/components/common/BuscarPorNombre.jsx
 // Buscador por nombre dentro de la lista de la solicitud/envío, para cuando el producto no tiene código de barras o no se lee.
 // Filtra la tabla; con Enter suma una unidad si hay una sola coincidencia (o si lo tipeado es un código de barras).
-import "../../styles/solicitudesSobrestock.scss";
+import "../../../../styles/solicitudesSobrestock.scss";
 
 export default function BuscarPorNombre({ id, valor, onChange, onEnter, visibles, total }) {
     return (
