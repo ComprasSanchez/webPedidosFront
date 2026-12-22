@@ -1,13 +1,13 @@
-// features/sobrestock/NovedadSobrestock.jsx
+// features/sobrestock/components/novedad/NovedadSobrestock.jsx
 // Pop up que explica Sobrestock a las sucursales.
 //  - <NovedadSobrestock />: se abre solo UNA vez por usuario (se recuerda en localStorage).
 //  - <GuiaSobrestock />: la misma guía, para abrirla a mano desde el botón "¿Cómo funciona?".
 import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { useAuth } from "../../context/AuthContext";
-import Modal from "../../components/ui/Modal";
-import useSobrestockHabilitado from "./useSobrestockHabilitado";
-import "../../styles/novedadSobrestock.scss";
+import { useAuth } from "../../../../context/AuthContext";
+import Modal from "../../../../components/ui/Modal";
+import useSobrestockHabilitado from "../../hooks/useSobrestockHabilitado";
+import "../../../../styles/novedadSobrestock.scss";
 
 const VERSION = "v4";   // al subirla, el pop up se abre de nuevo una vez por usuario (v4: vencimiento mínimo de 2 meses y hoja impresa)
 

@@ -1,8 +1,5 @@
-// features/sobrestock/pistoleo.js
+// features/sobrestock/utils/pistoleo.js
 // Utilidades compartidas por el armado de la sucursal y la recepción del depósito.
-
-export const num = (n) => Number(n || 0).toLocaleString("es-AR");
-export const fecha = (s) => (s ? String(s).replace("T", " ").slice(0, 16) : "—");
 
 // EAN-13 y UPC-12 pueden diferir en ceros a la izquierda: se comparan sin ellos
 export const normalizar = (c) => String(c || "").trim().replace(/^0+/, "");
@@ -31,4 +28,9 @@ export function pitar(ok) {
         osc.stop(ctx.currentTime + (ok ? 0.08 : 0.3));
         osc.onended = () => ctx.close();
     } catch { /* sin audio */ }
+}
+
+// Lleva la lista hasta la fila indicada (por id de DOM) una vez que ya está visible
+export function centrarFila(domId) {
+    setTimeout(() => document.getElementById(domId)?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 50);
 }

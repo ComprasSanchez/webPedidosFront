@@ -1,12 +1,13 @@
-// features/sobrestock/HojaDevolucion.jsx
+// features/sobrestock/components/hoja/HojaDevolucion.jsx
 // Hoja que viaja con la mercadería de la sucursal al depósito (uno o varios envíos juntos). Se arma con
 // GET /api/sobrestock/envios/imprimir y se imprime en A4: una línea por producto en orden alfabético, con el total y el detalle
 // de lotes. Se monta fuera de la app (portal en <body>), abre el diálogo de impresión y avisa con onListo al cerrarlo.
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import logo from "../../assets/logo.png";
-import { vtoAMesAnio } from "./lotes";
-import "../../styles/hojaDevolucion.scss";
+import logo from "../../../../assets/logo.png";
+import { vtoAMesAnio } from "../../logic/lotes";
+import { num } from "../../utils/formato";
+import "../../../../styles/hojaDevolucion.scss";
 
 const MESES_ROJO = 6;   // vencimientos a menos de 6 meses de la fecha de impresión van en rojo
 
@@ -26,7 +27,6 @@ const fechaHora = (s) => {
     return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : "";
 };
 
-const num = (n) => Number(n || 0).toLocaleString("es-AR");
 
 export default function HojaDevolucion({ datos, onListo }) {
     const listoRef = useRef(onListo);

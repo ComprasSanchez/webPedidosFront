@@ -116,16 +116,28 @@
         &--lote {
             border-color: #e08a00;
 
-            label { color: #b36b00; }
-            input:focus { border-color: #e08a00; box-shadow: 0 0 0 3px rgba(224, 138, 0, .18); }
+            label {
+                color: #b36b00;
+            }
+
+            input:focus {
+                border-color: #e08a00;
+                box-shadow: 0 0 0 3px rgba(224, 138, 0, .18);
+            }
         }
 
         &--vto {
             border-color: #6d4fc2;
             background: #f8f6ff;
 
-            label { color: #55389f; }
-            input:focus { border-color: #6d4fc2; box-shadow: 0 0 0 3px rgba(109, 79, 194, .18); }
+            label {
+                color: #55389f;
+            }
+
+            input:focus {
+                border-color: #6d4fc2;
+                box-shadow: 0 0 0 3px rgba(109, 79, 194, .18);
+            }
         }
 
         // Lote (izquierda) y vencimiento (derecha) a la vista mientras se completa un producto
@@ -139,11 +151,27 @@
             flex: 1;
             min-width: 0;
 
-            small { display: block; font-size: .72rem; color: #6b7280; text-transform: uppercase; letter-spacing: .03em; margin-bottom: .2rem; }
+            small {
+                display: block;
+                font-size: .72rem;
+                color: #6b7280;
+                text-transform: uppercase;
+                letter-spacing: .03em;
+                margin-bottom: .2rem;
+            }
 
-            &--vto { flex: 0 0 9.5rem; }
-            input:disabled { background: #f3f4f6; }
-            input[readonly] { background: #f3f4f6; color: #4b5563; }
+            &--vto {
+                flex: 0 0 9.5rem;
+            }
+
+            input:disabled {
+                background: #f3f4f6;
+            }
+
+            input[readonly] {
+                background: #f3f4f6;
+                color: #4b5563;
+            }
         }
 
         &_sug {
@@ -152,7 +180,10 @@
             gap: .4rem;
             margin-top: .55rem;
 
-            .sbs_btn { padding: .3rem .65rem; font-size: .85rem; }
+            .sbs_btn {
+                padding: .3rem .65rem;
+                font-size: .85rem;
+            }
         }
 
         &_ayuda {
@@ -165,11 +196,13 @@
     // Armado en dos columnas: a la izquierda lo que se está haciendo, a la derecha la lista completa (con su propio scroll)
     &_cols {
         display: grid;
-        grid-template-columns: minmax(380px, 5fr) 6fr;
+        grid-template-columns: 3fr 6fr;
         gap: 1rem;
         align-items: start;
 
-        @media (max-width: 960px) { grid-template-columns: 1fr; }
+        @media (max-width: 960px) {
+            grid-template-columns: 1fr;
+        }
     }
 
     &_izq {
@@ -177,29 +210,56 @@
         top: .5rem;
         min-width: 0;
 
-        .sol_scan { margin-top: 0; }
+        .sol_scan {
+            margin-top: 0;
+        }
 
-        @media (max-width: 960px) { position: static; }
+        @media (max-width: 960px) {
+            position: static;
+        }
     }
 
-    &_der { min-width: 0; }
+    &_der {
+        min-width: 0;
+    }
 
     &_lista_scroll {
         max-height: calc(100vh - 11rem);
         overflow-y: auto;
 
-        thead th { position: sticky; top: 0; z-index: 1; background: #f9fafb; }
-        tbody tr { cursor: pointer; }
+        thead th {
+            position: sticky;
+            top: 0;
+            z-index: 1;
+            background: #f9fafb;
+        }
+
+        tbody tr {
+            cursor: pointer;
+        }
     }
 
     // Aviso al confirmar con productos sin completar ni justificar
     &_modal {
         max-width: 460px;
 
-        h3 { margin: 0 0 .5rem; font-size: 1.1rem; }
-        p { margin: 0 0 1rem; color: #4b5563; font-size: .92rem; line-height: 1.4; }
+        h3 {
+            margin: 0 0 .5rem;
+            font-size: 1.1rem;
+        }
 
-        &_acc { display: flex; gap: .6rem; flex-wrap: wrap; }
+        p {
+            margin: 0 0 1rem;
+            color: #4b5563;
+            font-size: .92rem;
+            line-height: 1.4;
+        }
+
+        &_acc {
+            display: flex;
+            gap: .6rem;
+            flex-wrap: wrap;
+        }
     }
 
     // Producto en curso
@@ -213,10 +273,22 @@
         flex-direction: column;
         gap: .6rem;
 
-        &--ok { border-color: #bbe5c4; background: #f3faf4; }
-        &--vacio { color: #6b7280; font-size: .9rem; border-style: dashed; text-align: center; }
+        &--ok {
+            border-color: #bbe5c4;
+            background: #f3faf4;
+        }
 
-        &_nom { font-size: 1rem; line-height: 1.3; }
+        &--vacio {
+            color: #6b7280;
+            font-size: .9rem;
+            border-style: dashed;
+            text-align: center;
+        }
+
+        &_nom {
+            font-size: 1rem;
+            line-height: 1.3;
+        }
 
         &_cant {
             display: flex;
@@ -237,9 +309,29 @@
         background: #f3f4f6;
         color: #4b5563;
 
-        &--ok { background: #e8f5e9; color: #15803d; }
-        &--lote { background: #fff4e0; color: #b36b00; }
-        &--inc { background: #fff4e0; color: #b36b00; }
+        &--ok {
+            background: #e8f5e9;
+            color: #15803d;
+        }
+
+        &--lote {
+            background: #fff4e0;
+            color: #b36b00;
+        }
+
+        &--inc {
+            background: #fff4e0;
+            color: #b36b00;
+        }
+    }
+
+    // Cuánto debe quedarle a la sucursal en Plex después de mandar lo pedido (stock actual − pedido). En rojo si el stock no alcanza.
+    &_quedar {
+        font-weight: 700;
+
+        &--neg {
+            color: #b91c1c;
+        }
     }
 
     // EAN y troquel al lado del nombre: gris, para identificar el producto sin competir con el nombre
@@ -448,8 +540,24 @@
     }
 
     // Atajo para dejar pendiente lo que no se alcanzó a armar
-    &_pendiente_atajo { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: .6rem .9rem; margin: .6rem 0; font-size: .88rem; color: #374151;
-        .sbs_btn { white-space: nowrap; } }
+    &_pendiente_atajo {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        flex-wrap: wrap;
+        background: #fff;
+        border: 1px solid #e5e7eb;
+        border-radius: 12px;
+        padding: .6rem .9rem;
+        margin: .6rem 0;
+        font-size: .88rem;
+        color: #374151;
+
+        .sbs_btn {
+            white-space: nowrap;
+        }
+    }
 
     // Estación de preparación (zona del depósito donde se guarda el producto): va primero, arriba de lote y vencimiento
     &_rec_celda {
