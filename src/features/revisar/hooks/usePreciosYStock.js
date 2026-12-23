@@ -12,6 +12,19 @@ export function usePreciosYStock({ carrito, sucursal, authFetch, authHeaders, us
     const [loading, setLoading] = useState(false);
     const eanListRef = useRef([]);
 
+    // authHeaders cambia de identidad cada vez que el back renueva el token (sesión deslizante).
+    // Va en un ref para que una renovación NO vuelva a disparar la consulta a las droguerías.
+    const authHeadersRef = useRef(authHeaders);
+    authHeadersRef.current = authHeaders;
+
+    // Solo se descartan resultados si el componente se desmontó. Antes, cualquier cambio de dependencias
+    // cancelaba la consulta en curso y, como eanListRef no se actualizaba, se volvía a consultar todo (loop).
+    const montadoRef = useRef(true);
+    useEffect(() => {
+        montadoRef.current = true;
+        return () => { montadoRef.current = false; };
+    }, []);
+
     // Memorizar solo los datos esenciales del carrito (ignorando flags como noPedir y cantidad específica de unidades)
     const carritoEsencial = useMemo(() => {
         if (!carrito || !Array.isArray(carrito)) return [];
@@ -24,9 +37,7 @@ export function usePreciosYStock({ carrito, sucursal, authFetch, authHeaders, us
     }, [carrito ? carrito.map(item => `${item.ean}-${item.unidades > 0 ? '1' : '0'}-${item.desde_zip ? '1' : '0'}-${item.idQuantio || 'null'}`).join('|') : 'empty']);
 
     useEffect(() => {
-        // 🛡️ Protección contra double-invoke de React Strict Mode
-        let cancelled = false;
-
+        // (la protección contra desmontaje/Strict Mode se hace con montadoRef)
         // Detectar solo productos NUEVOS (que no estaban en la consulta anterior)
         const eansActuales = carritoEsencial?.map(item => item.ean).sort() || [];
         const eansPrevios = eanListRef.current || [];
@@ -69,6 +80,11 @@ export function usePreciosYStock({ carrito, sucursal, authFetch, authHeaders, us
         (async () => {
             setLoading(true);
 
+            // Se marcan como consultados AL EMPEZAR (no al terminar): si el efecto se re-ejecuta mientras
+            // la consulta está en curso, no se vuelven a pedir los mismos EANs a las droguerías.
+            eanListRef.current = eansActuales;
+            const headersActuales = authHeadersRef.current;
+
             // Crear lista de productos del carrito original solo para los NUEVOS (necesita unidades reales)
             const productosParaConsulta = carrito.filter(item =>
                 item.ean && item.unidades > 0 && eansNuevos.includes(item.ean)
@@ -83,10 +99,10 @@ export function usePreciosYStock({ carrito, sucursal, authFetch, authHeaders, us
                 // 🔥 MODO SOLO DEPÓSITO: No consultar droguerías para ahorrar créditos
                 // Modo Solo Depósito activado
 
-                const stockNuevo = await getStockDisponible(productosParaConsulta, sucursal, { fetch: authFetch, headers: authHeaders });
+                const stockNuevo = await getStockDisponible(productosParaConsulta, sucursal, { fetch: authFetch, headers: headersActuales });
 
                 // Si fue cancelado, no actualizar estado
-                if (cancelled) return;
+                if (!montadoRef.current) return;
 
                 // Combinar con stock existente (mantener datos previos)
                 setSD(prev => {
@@ -104,21 +120,21 @@ export function usePreciosYStock({ carrito, sucursal, authFetch, authHeaders, us
             } else {
                 // 🌐 MODO NORMAL: Consultar todas las droguerías solo para productos nuevos
                 const headersConRol = {
-                    ...authHeaders,
+                    ...headersActuales,
                     'x-user-rol': usuario?.rol || 'sucursal'
                 };
 
                 const [m, s, c, ds, k, d] = await Promise.all([
-                    getPreciosMonroe(productosParaDrogueria, sucursal, { fetch: authFetch, headers: authHeaders }),
-                    getPreciosSuizo(productosParaDrogueria, sucursal, { fetch: authFetch, headers: authHeaders }),
+                    getPreciosMonroe(productosParaDrogueria, sucursal, { fetch: authFetch, headers: headersActuales }),
+                    getPreciosSuizo(productosParaDrogueria, sucursal, { fetch: authFetch, headers: headersActuales }),
                     getPreciosCofarsur(productosParaDrogueria, sucursal, { fetch: authFetch, headers: headersConRol }),
-                    getPreciosDelSud(productosParaDrogueria, sucursal, { fetch: authFetch, headers: authHeaders }),
-                    getPreciosKellerhoff(productosParaDrogueria, sucursal, { fetch: authFetch, headers: authHeaders }),
-                    getStockDisponible(productosParaConsulta, sucursal, { fetch: authFetch, headers: authHeaders }),
+                    getPreciosDelSud(productosParaDrogueria, sucursal, { fetch: authFetch, headers: headersActuales }),
+                    getPreciosKellerhoff(productosParaDrogueria, sucursal, { fetch: authFetch, headers: headersActuales }),
+                    getStockDisponible(productosParaConsulta, sucursal, { fetch: authFetch, headers: headersActuales }),
                 ]);
 
                 // Si fue cancelado, no actualizar estado
-                if (cancelled) return;
+                if (!montadoRef.current) return;
 
                 // Combinar nuevos precios con existentes (evitar duplicados)
                 setPM(prev => {
@@ -201,13 +217,13 @@ export function usePreciosYStock({ carrito, sucursal, authFetch, authHeaders, us
 
             // Limpiar flags de ZIP después de la consulta
             // Consulta completada
-        })();
-
-        // Cleanup function para cancelar actualizaciones si el componente se desmonta
-        return () => {
-            cancelled = true;
-        };
-    }, [carritoEsencial, sucursal, authFetch, authHeaders, usuario?.rol, soloDeposito, esSoloDepo, soloDepoReady]);
+        })().catch((err) => {
+            // Si la consulta falló, el EAN queda pendiente para reintentar cuando cambie el carrito
+            console.error("usePreciosYStock: error consultando precios/stock:", err?.message || err);
+            eanListRef.current = eansPrevios;
+            if (montadoRef.current) setLoading(false);
+        });
+    }, [carritoEsencial, sucursal, authFetch, usuario?.rol, soloDeposito, esSoloDepo, soloDepoReady]);
 
     return { preciosMonroe, preciosSuizo, preciosCofarsur, preciosDelSud, preciosKellerhoff, stockDisponible, loading };
 }
