@@ -308,8 +308,8 @@ export async function getPreciosCofarsur(carrito, sucursal, opts = {}) {
             const chunk = chunks[i];
             console.log(`[Front Cofarsur] 🔄 Procesando chunk ${i + 1}/${chunks.length} (${chunk.length} productos)`);
 
-            // Timeout por chunk (2.5 min base + 2s por producto)
-            const chunkTimeout = 150000 + (chunk.length * 2000);
+            // Timeout por chunk (20s base + 100ms por producto, tope 30s; el back corta a los 30s)
+            const chunkTimeout = Math.min(20000 + (chunk.length * 100), 30000);
 
             try {
                 const chunkResults = await getPreciosCofarsurBatch(chunk, sucursal, {
@@ -343,7 +343,7 @@ export async function getPreciosCofarsur(carrito, sucursal, opts = {}) {
     }
 
     // Si es menos de MAX_ITEMS_PER_REQUEST, procesar normal
-    const timeoutMs = 150000 + (items.length * 2000); // 2.5 min + 2s por item
+    const timeoutMs = Math.min(20000 + (items.length * 100), 30000); // 20s base + 100ms por item, tope 30s
     return await getPreciosCofarsurBatch(items, sucursal, { f, baseHeaders, timeoutMs });
 }
 
