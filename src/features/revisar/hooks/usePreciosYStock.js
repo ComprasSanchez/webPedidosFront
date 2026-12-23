@@ -2,6 +2,24 @@
 import { useEffect, useState, useRef, useMemo } from "react";
 import { getPreciosMonroe, getPreciosSuizo, getPreciosCofarsur, getPreciosDelSud, getPreciosKellerhoff, getStockDisponible } from "../../../services/droguerias";
 
+// Tope de espera por consulta: si una droguería (o el stock) da error, timeout o tarda de más,
+// se sigue con lo que hay (lista vacía para esa fuente) en vez de trabar toda la pantalla.
+const TOPE_CONSULTA_MS = 25000;
+function conTope(nombre, promesa) {
+    let timer;
+    const tope = new Promise((resolve) => {
+        timer = setTimeout(() => {
+            console.warn(`[usePreciosYStock] ${nombre}: sin respuesta en ${TOPE_CONSULTA_MS / 1000}s, se sigue sin esos datos`);
+            resolve([]);
+        }, TOPE_CONSULTA_MS);
+    });
+    const consulta = Promise.resolve(promesa).catch((err) => {
+        console.warn(`[usePreciosYStock] ${nombre} falló, se sigue sin esos datos:`, err?.message || err);
+        return [];
+    });
+    return Promise.race([consulta, tope]).finally(() => clearTimeout(timer));
+}
+
 export function usePreciosYStock({ carrito, sucursal, authFetch, authHeaders, usuario, soloDeposito = false, esSoloDepo = () => false, soloDepoReady = true }) {
     const [preciosMonroe, setPM] = useState([]);
     const [preciosSuizo, setPS] = useState([]);
@@ -99,7 +117,7 @@ export function usePreciosYStock({ carrito, sucursal, authFetch, authHeaders, us
                 // 🔥 MODO SOLO DEPÓSITO: No consultar droguerías para ahorrar créditos
                 // Modo Solo Depósito activado
 
-                const stockNuevo = await getStockDisponible(productosParaConsulta, sucursal, { fetch: authFetch, headers: headersActuales });
+                const stockNuevo = await conTope('Stock', getStockDisponible(productosParaConsulta, sucursal, { fetch: authFetch, headers: headersActuales }));
 
                 // Si fue cancelado, no actualizar estado
                 if (!montadoRef.current) return;
@@ -125,12 +143,12 @@ export function usePreciosYStock({ carrito, sucursal, authFetch, authHeaders, us
                 };
 
                 const [m, s, c, ds, k, d] = await Promise.all([
-                    getPreciosMonroe(productosParaDrogueria, sucursal, { fetch: authFetch, headers: headersActuales }),
-                    getPreciosSuizo(productosParaDrogueria, sucursal, { fetch: authFetch, headers: headersActuales }),
-                    getPreciosCofarsur(productosParaDrogueria, sucursal, { fetch: authFetch, headers: headersConRol }),
-                    getPreciosDelSud(productosParaDrogueria, sucursal, { fetch: authFetch, headers: headersActuales }),
-                    getPreciosKellerhoff(productosParaDrogueria, sucursal, { fetch: authFetch, headers: headersActuales }),
-                    getStockDisponible(productosParaConsulta, sucursal, { fetch: authFetch, headers: headersActuales }),
+                    conTope('Monroe', getPreciosMonroe(productosParaDrogueria, sucursal, { fetch: authFetch, headers: headersActuales })),
+                    conTope('Suizo', getPreciosSuizo(productosParaDrogueria, sucursal, { fetch: authFetch, headers: headersActuales })),
+                    conTope('Cofarsur', getPreciosCofarsur(productosParaDrogueria, sucursal, { fetch: authFetch, headers: headersConRol })),
+                    conTope('DelSud', getPreciosDelSud(productosParaDrogueria, sucursal, { fetch: authFetch, headers: headersActuales })),
+                    conTope('Kellerhoff', getPreciosKellerhoff(productosParaDrogueria, sucursal, { fetch: authFetch, headers: headersActuales })),
+                    conTope('Stock', getStockDisponible(productosParaConsulta, sucursal, { fetch: authFetch, headers: headersActuales })),
                 ]);
 
                 // Si fue cancelado, no actualizar estado
