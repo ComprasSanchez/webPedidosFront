@@ -22,6 +22,25 @@ const CODIGOS_SESION = ["NO_TOKEN", "TOKEN_EXPIRED", "TOKEN_INVALID"];
 const ERRORES_SESION = ["No token", "Token inválido", "Token expirado"];
 const esErrorDeSesion = (j) => CODIGOS_SESION.includes(j?.code) || ERRORES_SESION.includes(j?.error);
 
+// ── Diagnóstico de cierres de sesión ─────────────────────────────────────────
+// Deja rastro de POR QUÉ se cierra una sesión: consola (filtrar por "[auth]") y, para leerlo después aunque se haya
+// limpiado la consola o recargado la pantalla, los últimos 30 eventos en sessionStorage ("auth_debug").
+// Nunca guarda el token: solo cuándo vence.
+const DEBUG_KEY = "auth_debug";
+function authLog(evento, datos = {}) {
+    console.warn("[auth]", evento, datos);
+    try {
+        const previos = JSON.parse(sessionStorage.getItem(DEBUG_KEY) || "[]");
+        previos.push({ t: new Date().toISOString(), evento, ...datos });
+        sessionStorage.setItem(DEBUG_KEY, JSON.stringify(previos.slice(-30)));
+    } catch { /* sin storage */ }
+}
+// Vencimiento de un token en forma legible, sin exponerlo
+const infoToken = (t) => {
+    const exp = t ? expDeToken(t) : null;
+    return exp ? { vence: new Date(exp).toISOString(), restanteMin: Math.round((exp - Date.now()) / 60000) } : { vence: null };
+};
+
 // Vencimiento del JWT en ms (epoch), o null si no se puede leer
 function expDeToken(token) {
     try {
@@ -63,6 +82,10 @@ function sesionInicial() {
     const s = leerSesion();
     if (!s) {
         try {
+            const crudo = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+            if (crudo) authLog("sesionInicial: se descarta la sesión guardada", { tieneToken: !!crudo.token, tieneUser: !!crudo.user, token: infoToken(crudo.token), ahora: new Date().toISOString() });
+        } catch { /* noop */ }
+        try {
             if (localStorage.getItem(SESSION_KEY)) avisarExpiradaAlInicio = true;
             localStorage.removeItem(SESSION_KEY);
             localStorage.removeItem("usuario");   // formato viejo: no traía token
@@ -95,6 +118,7 @@ export const AuthProvider = ({ children }) => {
 
             const { token, user } = await res.json();
             guardar({ token, user });
+            authLog("login ok", { usuarioId: user?.id ?? null, token: infoToken(token), ahora: new Date().toISOString() });
             try { localStorage.removeItem("usuario"); } catch { /* noop */ }
             toast.dismiss("sesion-expirada");
             return true;
@@ -105,14 +129,23 @@ export const AuthProvider = ({ children }) => {
     };
 
     const logout = useCallback(() => {
+        authLog("logout", { origen: (new Error().stack || "").split("\n").slice(2, 5).map((l) => l.trim()).join(" <- ") });
         guardar(null);
         try { localStorage.removeItem("usuario"); } catch { /* noop */ }
     }, [guardar]);
 
     // tokenUsado: el token con el que se hizo el pedido que falló. Si mientras tanto la sesión cambió
     // (se volvieron a loguear), una respuesta vieja no debe cerrar la sesión nueva.
-    const sesionExpirada = useCallback((tokenUsado) => {
+    const sesionExpirada = useCallback((tokenUsado, motivo = "desconocido") => {
         const actual = sessionRef.current;
+        authLog("sesionExpirada", {
+            motivo,
+            tokenUsado: infoToken(tokenUsado),
+            tokenActual: infoToken(actual?.token),
+            mismoToken: !!actual && actual.token === tokenUsado,
+            hayTokenActual: !!actual?.token,
+            ahora: new Date().toISOString(),
+        });
         if (!actual) return;
         if (tokenUsado && actual.token !== tokenUsado) return;
         logout();   // sin usuario, PrivateRoute manda a /login
@@ -133,8 +166,14 @@ export const AuthProvider = ({ children }) => {
             }
             // Token vencido o inválido: se cierra la sesión (en vez de dejar la pantalla "logueada" pero sin permisos)
             if (res.status === 401) {
+                const ruta = String(url).replace(API_URL, "");
+                const metodo = options.method || "GET";
                 res.clone().json()
-                    .then((j) => { if (esErrorDeSesion(j)) sesionExpirada(usada.token); })
+                    .then((j) => {
+                        const deSesion = esErrorDeSesion(j);
+                        authLog("401", { metodo, ruta, code: j?.code ?? null, error: j?.error ?? null, deSesion, token: infoToken(usada.token) });
+                        if (deSesion) sesionExpirada(usada.token, `401 ${metodo} ${ruta} (${j?.code ?? j?.error})`);
+                    })
                     .catch(() => { /* 401 sin JSON: no es de sesión */ });
             }
         }
@@ -148,7 +187,8 @@ export const AuthProvider = ({ children }) => {
     useEffect(() => {
         const exp = tokenActual ? expDeToken(tokenActual) : null;
         if (!exp) return undefined;
-        const t = setTimeout(() => sesionExpirada(tokenActual), Math.max(exp - Date.now(), 0) + 500);
+        authLog("timer de vencimiento armado", { token: infoToken(tokenActual), disparaEnMs: Math.max(exp - Date.now(), 0) + 500, ahora: new Date().toISOString() });
+        const t = setTimeout(() => sesionExpirada(tokenActual, "timer de vencimiento del token (según el reloj del navegador)"), Math.max(exp - Date.now(), 0) + 500);
         return () => clearTimeout(t);
     }, [tokenActual, sesionExpirada]);
 
@@ -162,7 +202,7 @@ export const AuthProvider = ({ children }) => {
             const s = sessionRef.current;
             if (!s?.token) return;
             const exp = expDeToken(s.token);
-            if (exp && exp <= Date.now()) { sesionExpirada(s.token); return; }
+            if (exp && exp <= Date.now()) { sesionExpirada(s.token, "revalidar: token vencido según el reloj del navegador"); return; }
             authFetch(`${API_URL}/api/usuarios/me`).catch(() => { /* sin conexión: se reintenta en el próximo ciclo */ });
         };
         const alVolver = () => {
@@ -183,6 +223,7 @@ export const AuthProvider = ({ children }) => {
         const onStorage = (e) => {
             if (e.key !== null && e.key !== SESSION_KEY) return;
             const s = leerSesion();
+            authLog("storage (otra pestaña cambió la sesión)", { key: e.key, hayClaveGuardada: !!localStorage.getItem(SESSION_KEY), hayTokenValido: !!s, token: infoToken(s?.token) });
             sessionRef.current = s;
             setSession(s);
         };
