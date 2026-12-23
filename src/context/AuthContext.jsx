@@ -162,7 +162,15 @@ export const AuthProvider = ({ children }) => {
             // Sesión deslizante: el back manda un token nuevo cuando al actual le queda poco
             const renovado = res.headers.get("x-renewed-token");
             if (renovado && sessionRef.current?.token === usada.token) {
-                guardar({ ...sessionRef.current, token: renovado });
+                // Solo se acepta si extiende la sesión: un navegador puede devolver (en un 304) el header de una respuesta
+                // vieja cacheada con un token ya vencido, y eso pisaba el login recién hecho.
+                const expNuevo = expDeToken(renovado);
+                const expActual = expDeToken(usada.token);
+                if (expNuevo && (!expActual || expNuevo > expActual)) {
+                    guardar({ ...sessionRef.current, token: renovado });
+                } else {
+                    authLog("token renovado descartado (no extiende la sesión)", { ruta: String(url).replace(API_URL, ""), status: res.status, nuevo: infoToken(renovado), actual: infoToken(usada.token) });
+                }
             }
             // Token vencido o inválido: se cierra la sesión (en vez de dejar la pantalla "logueada" pero sin permisos)
             if (res.status === 401) {
