@@ -1,7 +1,7 @@
 // features/sobrestock/components/hoja/HojaDevolucion.jsx
 // Hoja que viaja con la mercadería de la sucursal al depósito (uno o varios envíos juntos). Se arma con
 // GET /api/sobrestock/envios/imprimir y se imprime en A4: una línea por producto en orden alfabético, con el total y el detalle
-// de lotes. Se monta fuera de la app (portal en <body>), abre el diálogo de impresión y avisa con onListo al cerrarlo.
+// de lotes, y después las etiquetas grandes para pegar en cada bulto (DEPO · BULTO n/total, 4 por hoja). Se monta fuera de la app (portal en <body>), abre el diálogo de impresión y avisa con onListo al cerrarlo.
 import { createPortal } from "react-dom";
 import logo from "../../../../assets/logo.png";
 import useImprimirAlMontar from "../../hooks/useImprimirAlMontar";
@@ -32,6 +32,10 @@ export default function HojaDevolucion({ datos, onListo }) {
     useImprimirAlMontar(onListo);
 
     const nros = datos.envios.map((e) => e.id).join(", ");
+    // Etiquetas de bulto ("DEPO · BULTO 1/3"), de a 4 por hoja: [[1,2,3,4],[5,6,7,8],…]. Sin cantidad de bultos no hay etiquetas.
+    const bultos = Number.isInteger(Number(datos.bultos)) && Number(datos.bultos) > 0 ? Number(datos.bultos) : 0;
+    const paginasEtiquetas = Array.from({ length: Math.ceil(bultos / 4) }, (_, p) =>
+        Array.from({ length: Math.min(4, bultos - p * 4) }, (_, k) => p * 4 + k + 1));
     const limiteRojo = sumarMeses(datos.impresa, MESES_ROJO);
     // Pie de cada página (en @page solo va texto fijo: se escapan comillas y barras)
     const pie = `Devolución de sobrestock · ${datos.sucursal} · Envíos Nº ${nros}`.replace(/["\\]/g, "\\$&");
@@ -100,6 +104,24 @@ export default function HojaDevolucion({ datos, onListo }) {
                 <div>Transporta<div className="f">Aclaración: ______________________</div></div>
                 <div>Recibe (depósito)<div className="f">Aclaración: ______________________<br /><br />Fecha: ____ / ____ / ______</div></div>
             </div>
+
+            {/* Etiquetas para pegar en cada bulto: 4 tiras horizontales por hoja, a continuación de la hoja */}
+            {paginasEtiquetas.map((nros4) => (
+                <div className="hdv_etqs" key={nros4[0]}>
+                    {nros4.map((n) => (
+                        <div className={`hdv_etq${bultos >= 100 ? " hdv_etq--chico" : ""}`} key={n}>
+                            <div className="fila">
+                                <div className="depo">DEPO</div>
+                                <div className="num">
+                                    <div className="bulto">BULTO</div>
+                                    <div className="nro">{n}<span>/{bultos}</span></div>
+                                </div>
+                            </div>
+                            <div className="pie">{datos.sucursal} · Envíos Nº {nros}</div>
+                        </div>
+                    ))}
+                </div>
+            ))}
         </div>,
         document.body
     );

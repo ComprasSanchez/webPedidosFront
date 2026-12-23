@@ -67,6 +67,26 @@
             display: flex; justify-content: flex-end; gap: 7mm; font-size: 9pt; border-top: 1.5px solid #333; padding-top: 1.5mm; margin-top: .5mm;
             b { font-size: 10pt; }
         }
+        // Etiquetas para pegar en los bultos: cada grupo es una hoja A4 con 4 tiras horizontales de ancho completo (para cortarlas por
+        // la línea punteada y pegarlas con cinta). DEPO a la izquierda, "BULTO n/total" a la derecha.
+        &_etqs {
+            break-before: page;
+            display: grid;
+            grid-template-columns: 1fr;
+            grid-template-rows: repeat(4, 1fr);
+            height: 266mm;   // alto útil de la hoja (A4 menos márgenes) con un poco de aire para que no salte una hoja en blanco
+        }
+        &_etq {
+            display: flex; flex-direction: column; align-items: stretch; justify-content: center;
+            border: 1.5px dashed #888; padding: 3mm 8mm; overflow: hidden; color: #000;
+            .fila { display: flex; align-items: center; justify-content: center; gap: 12mm; }
+            .depo { font-size: 92pt; font-weight: 900; line-height: 1; letter-spacing: 1.5mm; }
+            .num { border-left: 2px solid #000; padding-left: 12mm; text-align: center; }
+            .bulto { font-size: 22pt; font-weight: 700; letter-spacing: 1.5mm; line-height: 1; }
+            .nro { font-size: 82pt; font-weight: 900; line-height: 1.02; span { font-size: 46pt; color: #444; } }
+            .pie { text-align: center; font-size: 10pt; font-weight: 700; text-transform: uppercase; color: #444; margin-top: 3.5mm; }
+            &--chico .nro { font-size: 60pt; span { font-size: 34pt; } }   // 100 bultos o más: tres cifras tienen que entrar en el ancho
+        }
         &_firmas {
             display: grid; grid-template-columns: repeat(3, 1fr); gap: 8mm; margin-top: 14mm; break-inside: avoid;
             > div { border-top: 1px solid #333; padding-top: 1mm; font-size: 7.5pt; text-align: center; }

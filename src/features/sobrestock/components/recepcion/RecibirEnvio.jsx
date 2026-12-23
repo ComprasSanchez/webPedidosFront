@@ -4,6 +4,7 @@
 import useRecibirEnvio from "../../hooks/useRecibirEnvio";
 import { fecha, num } from "../../utils/formato";
 import BuscarPorNombre from "../common/BuscarPorNombre";
+import CampoBultos from "../common/CampoBultos";
 import FilaRecepcion from "./FilaRecepcion";
 
 export default function RecibirEnvio({ id, onVolver, onTerminada }) {
@@ -76,12 +77,10 @@ export default function RecibirEnvio({ id, onVolver, onTerminada }) {
             <div className="sbs_barra sol_pie">
                 <input type="text" maxLength={150} value={r.obs} onChange={(e) => r.setObs(e.target.value)} placeholder="Comentario sobre la recepción (opcional)" />
                 {pideBultos && (
-                    <label className="sol_bultos" htmlFor="sbs_bultos_rec">
-                        Bultos de la hoja que recibís
-                        <input id="sbs_bultos_rec" type="number" min="0" max="999" inputMode="numeric" value={r.bultos}
-                            onChange={(e) => r.setBultos(e.target.value.replace(/\D/g, "").slice(0, 3))} placeholder="Nº" />
-                        <small>(declarados: {hoja.bultosEnviados})</small>
-                    </label>
+                    <div className="sol_bultos_rec">
+                        <CampoBultos id="sbs_bultos_rec" label="Bultos que recibís" valor={r.bultos} onChange={r.setBultos} min={0} />
+                        <small>la sucursal declaró {hoja.bultosEnviados}</small>
+                    </div>
                 )}
                 <button type="button" className="sbs_btn" disabled={r.guardando} onClick={r.confirmar}>
                     {r.guardando ? "Guardando…" : `Confirmar recepción (${num(r.totPist)} u.)`}

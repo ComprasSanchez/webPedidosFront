@@ -582,28 +582,97 @@
     }
 
     // Cantidad de bultos (sucursal al enviar, depósito al recibir): campo corto en el pie, aparte del control producto por producto
+    // Campo de bultos con botones − / + (CampoBultos). Pisa las reglas de ".sol_pie input" (ancho mínimo, borde) que le llegan en la recepción
     &_bultos {
-        display: flex;
+        display: inline-flex;
         align-items: center;
-        gap: .5rem;
+        gap: .6rem;
         font-size: .88rem;
+        font-weight: 600;
         color: #374151;
         white-space: nowrap;
 
-        input {
-            flex: 0 0 4.5rem;
-            width: 4.5rem;
-            min-width: 0;
-            text-align: center;
-            font-weight: 600;
+        &_ctl {
+            display: inline-flex;
+            align-items: stretch;
+            background: #fff;
+            border: 1px solid #c5ced3;
+            border-radius: 8px;
+            overflow: hidden;
+
+            &:focus-within {
+                border-color: #007f96;
+                box-shadow: 0 0 0 3px rgba(0, 127, 150, .15);
+            }
+
+            button {
+                width: 2.4rem;
+                border: none;
+                background: #f3f7f8;
+                color: #007f96;
+                font-size: 1.3rem;
+                line-height: 1;
+                cursor: pointer;
+
+                &:hover:not(:disabled) { background: #e1f1f4; }
+                &:disabled { color: #b6c0c5; cursor: not-allowed; }
+            }
+
+            input,
+            input:focus {
+                flex: none;
+                width: 4rem;
+                min-width: 0;
+                padding: .5rem .2rem;
+                border: none;
+                border-radius: 0;
+                outline: none;
+                box-shadow: none;
+                text-align: center;
+                font-size: 1.2rem;
+                font-weight: 700;
+                color: #1f2937;
+            }
+        }
+    }
+
+    // Recepción: campo de bultos con el dato que declaró la sucursal debajo
+    &_bultos_rec {
+        display: flex;
+        flex-direction: column;
+        gap: .15rem;
+
+        small { color: #6b7280; font-size: .78rem; }
+    }
+
+    // Pregunta de bultos antes de imprimir la hoja (Envíos al depósito)
+    &_bultos_pregunta {
+        // Texto arriba y controles justo debajo, a la izquierda: se lee y se carga en el mismo lugar
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: .8rem;
+        background: #f3fafb;
+        border: 1px solid #b9dde4;
+        border-left: 4px solid #007f96;
+        border-radius: 10px;
+        padding: .9rem 1.1rem;
+        margin-bottom: .75rem;
+
+        &_txt {
+            max-width: 46rem;
+
+            b { display: block; font-size: 1rem; color: #0f5b6b; margin-bottom: .2rem; }
+            p { margin: 0; font-size: .86rem; line-height: 1.4; color: #4b5563; }
         }
 
-        small {
-            color: #6b7280;
-        }
+        &_acc {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: .6rem;
 
-        &.falta input {
-            border-color: #dc2626;
+            .sbs_btn { margin-left: 0; }
         }
     }
 

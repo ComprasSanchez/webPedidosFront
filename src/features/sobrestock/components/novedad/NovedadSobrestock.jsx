@@ -9,7 +9,7 @@ import Modal from "../../../../components/ui/Modal";
 import useSobrestockHabilitado from "../../hooks/useSobrestockHabilitado";
 import "../../../../styles/novedadSobrestock.scss";
 
-const VERSION = "v4";   // al subirla, el pop up se abre de nuevo una vez por usuario (v4: vencimiento mínimo de 2 meses y hoja impresa)
+const VERSION = "v5";   // al subirla, el pop up se abre de nuevo una vez por usuario (v5: stock Plex y "debe quedar", lista impresa para armar; v4: vencimiento mínimo de 2 meses y hoja impresa)
 
 const PASOS = [
     {
@@ -18,7 +18,12 @@ const PASOS = [
     },
     {
         titulo: "Entrá y tocá Armar",
-        texto: <>En <b>Solicitudes para armar</b> elegí la solicitud y tocá <b>Armar</b>. Ves cuánto te piden de cada producto.</>,
+        texto: <>En <b>Solicitudes para armar</b> elegí la solicitud y tocá <b>Armar</b>. En la lista ves cuánto te piden de cada producto, tu <b>Stock Plex</b> y cuánto <b>Debe quedar</b> (el stock menos lo pedido). Si <b>Debe quedar</b> sale en rojo, el stock de Plex no alcanza: revisá el stock físico antes de mandar. Compras puede pedir "que te queden tantas unidades": en ese caso la cantidad a mandar se calcula con el stock de hoy, y si cambió la ves tachada junto a la nueva. Si no hay nada para mandar, el producto figura como <b>Nada para mandar</b>.</>,
+    },
+    {
+        titulo: "Imprimí la lista para buscar los productos",
+        fijo: <div className="nov_ruta"><span>Botón <b>Imprimir lista</b>, arriba a la derecha de la solicitud</span></div>,
+        texto: <>Sale en una hoja A4 con los productos en orden alfabético, con lo pedido, el stock y lo que debe quedar, y casilleros para tildar cada producto y anotar lo armado y el lote. Es más cómoda para ir buscando los productos en la sucursal. Es opcional.</>,
     },
     {
         titulo: "Pistoleá cada producto",
@@ -41,7 +46,7 @@ const PASOS = [
     },
     {
         titulo: "Si no podés mandar todo, indicá el motivo",
-        texto: <>Puede ser que no tengas el stock físico, que no lo encuentres o que esté vencido. Elegí el motivo en cada línea. No se puede mandar más de lo pedido.</>,
+        texto: <>Puede ser que no tengas el stock físico, que no lo encuentres o que esté vencido. Elegí el motivo en cada línea. Si querés mandar de a poco, elegí <b>Queda pendiente</b>: lo que falta pasa a una solicitud nueva para armar después. No se puede mandar más de lo pedido.</>,
     },
     {
         titulo: "Confirmá y mandá al depósito",
